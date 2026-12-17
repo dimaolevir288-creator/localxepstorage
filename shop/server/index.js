@@ -1023,6 +1023,22 @@ async function main() {
     if (!config.yandex.clientId) console.warn('YANDEX_ID_CLIENT_ID не задан — вход через Yandex недоступен');
     if (!config.yandex.clientSecret) console.warn('YANDEX_ID_CLIENT_SECRET не задан — вход через Yandex недоступен');
     if (!yookassaConfigured()) console.warn('YOOKASSA_SHOP_ID/YOOKASSA_SECRET_KEY не заданы — оплата недоступна');
+
+    // Частая причина «вход не работает»: redirect_uri указывает на один домен,
+    // а сайт открыт на другом — после входа Yandex вернёт человека на чужой адрес.
+    try {
+      const redirectHost = new URL(YANDEX_REDIRECT_URI).host;
+      const siteHost = new URL(config.baseUrl).host;
+      if (redirectHost !== siteHost) {
+        console.warn(
+          `YANDEX_ID_REDIRECT_URI (${redirectHost}) не совпадает с адресом сайта (${siteHost}). ` +
+            'После входа через Yandex браузер уйдёт на чужой домен. Исправьте YANDEX_ID_REDIRECT_URI ' +
+            `на https://${siteHost}/ и добавьте этот адрес в Callback URL приложения Yandex ID.`
+        );
+      }
+    } catch {
+      console.warn('Не удалось разобрать YANDEX_ID_REDIRECT_URI или BASE_URL');
+    }
   });
 
   // Секрет сессий: переменная окружения → settings в памяти → встроенный постоянный.
