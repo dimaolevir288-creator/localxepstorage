@@ -1,0 +1,15 @@
+{
+  "name": "localxep-store-root",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Корневой package.json для хостинга (Render): сайт лежит в папке shop",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "postinstall": "npm --prefix shop install --omit=dev --no-audit --no-fund",
+    "build": "npm --prefix shop install --omit=dev --no-audit --no-fund",
+    "start": "node shop/server/index.js",
+    "server": "node shop/server/index.js"
+  }
+}

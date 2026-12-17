@@ -43,7 +43,13 @@ async function loadSessionSecret() {
   return DEFAULT_SESSION_SECRET;
 }
 
-const baseUrl = (process.env.BASE_URL || 'https://localxepstorage.gikon128.workers.dev').replace(/\/$/, '');
+// Базовый адрес сайта: BASE_URL из переменных окружения, иначе — адрес, который
+// сообщает хостинг Render (переменная RENDER_EXTERNAL_HOSTNAME), иначе запасной.
+const renderHost = process.env.RENDER_EXTERNAL_HOSTNAME || '';
+const fallbackBaseUrl = renderHost
+  ? `https://${renderHost}`
+  : 'https://localxepstorage.gikon128.workers.dev';
+const baseUrl = (process.env.BASE_URL || fallbackBaseUrl).replace(/\/$/, '');
 
 const config = {
   port: Number(process.env.PORT || 3000),
