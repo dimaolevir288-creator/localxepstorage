@@ -1,8 +1,19 @@
-// Хранилище данных сайта: всё держится в памяти процесса (без внешней базы).
-// Никаких зависимостей и настроек не требует.
+// Хранилище данных сайта: рабочая копия — в памяти процесса, а при наличии
+// DATABASE_URL состояние (аккаунты, ресурсы, покупки, платежи) сохраняется в
+// PostgreSQL в СЖАТОМ виде (gzip + JSON): одна строка в таблице store_state.
+// Файлы ресурсов и обложки лежат отдельно в store_files, тоже gzip.
 //
-// ВАЖНО: данные живут только пока жив процесс. Перезапуск/передеплой контейнера
-// на хостинге — данные пропадают (пользователи, балансы, ресурсы).
+// Если DATABASE_URL не задан (или база недоступна) — работаем только в памяти,
+// данные пропадают при перезапуске контейнера.
+
+const zlib = require('zlib');
+
+let pool = null; // pg.Pool, если база настроена
+let persistenceReady = false;
+let saveTimer = null;
+let saving = false;
+let saveAgain = false;
+const fileCache = new Map(); // key -> Buffer (кэш нескольких последних файлов)
 
 const settings = new Map();
 const users = new Map(); // id -> user
@@ -18,8 +29,191 @@ let paymentIdCounter = 0;
 
 // --- служебное -------------------------------------------------------------
 
+function dbConfigured() {
+  return Boolean(process.env.DATABASE_URL);
+}
+
+function snapshot() {
+  return {
+    v: 1,
+    settings: [...settings.entries()],
+    users: [...users.values()],
+    // Файлы в снимок не попадают — они лежат в store_files
+    products: [...products.values()].map((p) => ({
+      ...p,
+      file_data: null,
+      image_data: null,
+    })),
+    purchases,
+    transactions,
+    payments: [...payments.values()],
+    withdrawals,
+    counters: { transactionId, withdrawalId, paymentIdCounter },
+  };
+}
+
+function restore(data) {
+  settings.clear();
+  for (const [k, v] of data.settings || []) settings.set(k, v);
+
+  users.clear();
+  for (const u of data.users || []) users.set(u.id, u);
+
+  products.clear();
+  for (const p of data.products || []) products.set(p.id, p);
+
+  purchases.length = 0;
+  purchases.push(...(data.purchases || []));
+
+  transactions.length = 0;
+  transactions.push(...(data.transactions || []));
+
+  payments.clear();
+  for (const p of data.payments || []) payments.set(p.id, p);
+
+  withdrawals.length = 0;
+  withdrawals.push(...(data.withdrawals || []));
+
+  const c = data.counters || {};
+  transactionId = c.transactionId || 0;
+  withdrawalId = c.withdrawalId || 0;
+  paymentIdCounter = c.paymentIdCounter || 0;
+}
+
+function scheduleSave() {
+  if (!persistenceReady || saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    flushState().catch((err) => {
+      console.error('[db] не удалось сохранить состояние:', err.message);
+    });
+  }, 1000);
+  if (saveTimer.unref) saveTimer.unref();
+}
+
+async function flushState() {
+  if (!persistenceReady || !pool) return;
+  if (saving) {
+    saveAgain = true;
+    return;
+  }
+  saving = true;
+  try {
+    const gz = zlib.gzipSync(Buffer.from(JSON.stringify(snapshot()), 'utf8'));
+    await pool.query(
+      `INSERT INTO store_state (id, data, updated_at)
+       VALUES (1, $1, now())
+       ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
+      [gz]
+    );
+  } finally {
+    saving = false;
+    if (saveAgain) {
+      saveAgain = false;
+      scheduleSave();
+    }
+  }
+}
+
+async function putStoredFile(key, buffer) {
+  if (!key || !buffer) return;
+  fileCache.set(key, buffer);
+  if (fileCache.size > 8) fileCache.delete(fileCache.keys().next().value);
+  if (!persistenceReady || !pool) return;
+  const gz = zlib.gzipSync(buffer);
+  await pool.query(
+    `INSERT INTO store_files (key, data, updated_at)
+     VALUES ($1, $2, now())
+     ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
+    [key, gz]
+  );
+}
+
+async function readStoredFile(key) {
+  if (!key) return null;
+  if (fileCache.has(key)) return fileCache.get(key);
+  if (!persistenceReady || !pool) return null;
+  const { rows } = await pool.query('SELECT data FROM store_files WHERE key = $1', [key]);
+  if (!rows.length) return null;
+  const buf = zlib.gunzipSync(rows[0].data);
+  fileCache.set(key, buf);
+  if (fileCache.size > 8) fileCache.delete(fileCache.keys().next().value);
+  return buf;
+}
+
 async function init() {
-  // Таблиц нет — ничего создавать не нужно
+  if (!dbConfigured()) {
+    console.log('[db] DATABASE_URL не задан — данные хранятся в памяти процесса');
+    return false;
+  }
+
+  let pg;
+  try {
+    pg = require('pg');
+  } catch (err) {
+    console.warn('[db] пакет pg не установлен — данные хранятся в памяти процесса');
+    return false;
+  }
+
+  const url = process.env.DATABASE_URL;
+  const isLocal = /localhost|127\.0\.0\.1/.test(url);
+  pool = new pg.Pool({
+    connectionString: url,
+    ssl: isLocal ? false : { rejectUnauthorized: false },
+    max: 4,
+    connectionTimeoutMillis: 8000,
+    idleTimeoutMillis: 30000,
+  });
+  pool.on('error', (err) => console.warn('[db] ошибка пула PostgreSQL:', err.message));
+
+  try {
+    await pool.query(
+      `CREATE TABLE IF NOT EXISTS store_state (
+         id integer PRIMARY KEY,
+         data bytea NOT NULL,
+         updated_at timestamptz NOT NULL DEFAULT now()
+       )`
+    );
+    await pool.query(
+      `CREATE TABLE IF NOT EXISTS store_files (
+         key text PRIMARY KEY,
+         data bytea NOT NULL,
+         updated_at timestamptz NOT NULL DEFAULT now()
+       )`
+    );
+
+    const { rows } = await pool.query('SELECT data FROM store_state WHERE id = 1');
+    if (rows.length) {
+      restore(JSON.parse(zlib.gunzipSync(rows[0].data).toString('utf8')));
+      console.log('[db] состояние загружено из PostgreSQL');
+    } else {
+      console.log('[db] PostgreSQL подключён, сохранённого состояния нет — старт с чистого листа');
+    }
+
+    persistenceReady = true;
+
+    // Страховка: раз в минуту дозаписываем состояние, если что-то менялось
+    const timer = setInterval(() => {
+      flushState().catch(() => {});
+    }, 60000);
+    if (timer.unref) timer.unref();
+
+    const shutdown = () => {
+      flushState()
+        .catch(() => {})
+        .finally(() => process.exit(0));
+    };
+    process.once('SIGTERM', shutdown);
+    process.once('SIGINT', shutdown);
+
+    return true;
+  } catch (err) {
+    console.error('[db] не удалось подключиться к PostgreSQL:', err.message);
+    console.warn('[db] работаем в памяти — данные пропадут при перезапуске');
+    pool = null;
+    persistenceReady = false;
+    return false;
+  }
 }
 
 // --- Settings --------------------------------------------------------------
@@ -30,6 +224,7 @@ async function getSetting(key) {
 
 async function setSetting(key, value) {
   settings.set(key, value);
+  scheduleSave();
   return value;
 }
 
@@ -58,6 +253,7 @@ async function ensureUser(profile) {
     created_at: Date.now(),
   };
   users.set(user.id, user);
+  scheduleSave();
   return cloneUser(user);
 }
 
@@ -68,6 +264,7 @@ async function getUser(id) {
 async function setPayoutCard(userId, card) {
   const user = users.get(userId);
   if (user) user.payout_card = card;
+  scheduleSave();
   return cloneUser(users.get(userId));
 }
 
@@ -80,6 +277,7 @@ async function setPaymentSettings(userId, settings) {
     user.alfa_login = settings.alfa_login || '';
     user.alfa_password = settings.alfa_password || '';
   }
+  scheduleSave();
   return cloneUser(users.get(userId));
 }
 
@@ -90,6 +288,7 @@ async function listUsers() {
 async function setUserName(userId, name) {
   const user = users.get(userId);
   if (user) user.name = name;
+  scheduleSave();
   return cloneUser(users.get(userId));
 }
 
@@ -138,6 +337,13 @@ async function getProduct(id) {
 }
 
 async function createProduct(product) {
+  const hasFile = Boolean(product.fileData);
+  const hasImage = Boolean(product.imageData);
+  const fileKey = product.fileKey || (hasFile ? `product:${product.id}:file` : '');
+  const imageKey = product.imageKey || (hasImage ? `product:${product.id}:image` : '');
+  // Если база подключена — файлы держим в store_files (gzip), в памяти остаются только ключи
+  const keepInMemory = !persistenceReady;
+
   products.set(product.id, {
     id: product.id,
     seller_id: product.sellerId,
@@ -147,13 +353,24 @@ async function createProduct(product) {
     description: product.description,
     file_name: product.fileName,
     file_size: product.fileSize,
-    file_key: product.fileKey || '',
-    file_data: product.fileData || null,
+    file_key: fileKey,
+    file_data: keepInMemory ? product.fileData || null : null,
     image_mime: product.imageMime || '',
-    image_key: product.imageKey || '',
-    image_data: product.imageData || null,
+    image_key: imageKey,
+    image_data: keepInMemory ? product.imageData || null : null,
     created_at: product.createdAt,
   });
+
+  if (!keepInMemory) {
+    try {
+      if (hasFile) await putStoredFile(fileKey, product.fileData);
+      if (hasImage) await putStoredFile(imageKey, product.imageData);
+    } catch (err) {
+      console.error('[db] не удалось сохранить файлы ресурса в базу:', err.message);
+    }
+  }
+
+  scheduleSave();
   return getProduct(product.id);
 }
 
@@ -167,21 +384,37 @@ async function listUserProducts(userId) {
 async function getProductFile(productId) {
   const product = products.get(productId);
   if (!product) return null;
+  let data = product.file_data || null;
+  if (!data && product.file_key) {
+    try {
+      data = await readStoredFile(product.file_key);
+    } catch (err) {
+      console.error('[db] не удалось прочитать файл ресурса из базы:', err.message);
+    }
+  }
   return {
     file_name: product.file_name,
     file_size: product.file_size,
     file_key: product.file_key,
-    file_data: product.file_data,
+    file_data: data,
   };
 }
 
 async function getProductImage(productId) {
   const product = products.get(productId);
   if (!product) return null;
+  let data = product.image_data || null;
+  if (!data && product.image_key) {
+    try {
+      data = await readStoredFile(product.image_key);
+    } catch (err) {
+      console.error('[db] не удалось прочитать обложку из базы:', err.message);
+    }
+  }
   return {
     image_mime: product.image_mime,
     image_key: product.image_key,
-    image_data: product.image_data,
+    image_data: data,
   };
 }
 
@@ -215,6 +448,7 @@ async function purchaseProduct(productId, buyerId, paymentId) {
   addTransaction(buyerId, 'purchase', -product.price, `Покупка «${product.title}»`, now);
   addTransaction(product.seller_id, 'sale', product.price, `Продажа «${product.title}»`, now);
 
+  scheduleSave();
   return { ok: true };
 }
 
@@ -272,6 +506,7 @@ async function createPaymentRecord(id, userId, amount, status) {
     credited: false,
     created_at: Date.now(),
   });
+  scheduleSave();
   return getPaymentRecord(id);
 }
 
@@ -307,6 +542,7 @@ async function applyPaymentStatus(paymentId, status) {
     );
   }
 
+  scheduleSave();
   return true;
 }
 
@@ -374,6 +610,7 @@ async function recordDirectPayment(paymentId, productId, buyerId, paidAmount) {
 
   addTransaction(buyerId, 'purchase', -product.price, `Покупка «${product.title}»`, now);
 
+  scheduleSave();
   return { ok: true, net };
 }
 
@@ -414,6 +651,8 @@ async function createWithdrawal(userId, amount, feeCard) {
     now
   );
 
+  scheduleSave();
+
   return {
     ok: true,
     amount,
@@ -444,6 +683,7 @@ async function listWithdrawals(userId) {
 
 module.exports = {
   init,
+  flushState,
   getSetting,
   setSetting,
   ensureUser,

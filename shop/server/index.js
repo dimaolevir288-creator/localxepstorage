@@ -1313,6 +1313,12 @@ async function main() {
   // в первые 30 секунд, а поиск второго сайта может занять это время.
   config.sessionSecret = process.env.SESSION_SECRET || DEFAULT_SESSION_SECRET;
 
+  // Хранилище: при DATABASE_URL — PostgreSQL (сжатый снимок), иначе память процесса
+  const persistent = await store.init().catch((err) => {
+    console.error('[db] init:', err.message);
+    return false;
+  });
+
   // Проверяем обязательные переменные окружения
   if (!config.yandex.clientId || !config.yandex.clientSecret) {
     console.error('\n❌ ОШИБКА: Не настроен вход через Yandex ID!');
@@ -1326,15 +1332,23 @@ async function main() {
   app.listen(config.port, '0.0.0.0', () => {
     console.log(`Server started: ${config.baseUrl} (port ${config.port})`);
     console.log(
-      'Данные: в памяти процесса (внешняя база не используется); файлы: ' +
+      'Данные: ' +
+        (persistent
+          ? 'PostgreSQL (сжатый gzip-JSON в store_state, файлы в store_files)'
+          : 'в памяти процесса (внешняя база не используется)') +
+        '; файлы: ' +
         (storage.isConfigured()
           ? `S3-хранилище (бакет ${storage.getBucket()})`
-          : 'в памяти')
+          : persistent
+            ? 'store_files в PostgreSQL (gzip)'
+            : 'в памяти')
     );
-    console.log(
-      'Внимание: данные в памяти — при перезапуске/передеплое контейнера пользователи, ' +
-        'балансы и ресурсы будут сброшены'
-    );
+    if (!persistent) {
+      console.log(
+        'Внимание: данные в памяти — при перезапуске/передеплое контейнера пользователи, ' +
+          'балансы и ресурсы будут сброшены'
+      );
+    }
     if (!config.yandex.clientId) console.warn('YANDEX_ID_CLIENT_ID не задан — вход через Yandex недоступен');
     if (!config.yandex.clientSecret) console.warn('YANDEX_ID_CLIENT_SECRET не задан — вход через Yandex недоступен');
     console.log(
