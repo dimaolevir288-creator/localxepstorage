@@ -22,10 +22,12 @@ const purchases = []; // { product_id, buyer_id, buyer_name, buyer_email, price,
 const transactions = []; // { id, user_id, type, amount, description, created_at }
 const payments = new Map(); // id -> payment
 const withdrawals = []; // { id, user_id, amount, fee, net, card, fee_card, status, created_at }
+const manualPayments = []; // заявки на ручную оплату: скриншот + квитанция
 
 let transactionId = 0;
 let withdrawalId = 0;
 let paymentIdCounter = 0;
+let manualPaymentId = 0;
 
 // --- служебное -------------------------------------------------------------
 
@@ -48,7 +50,8 @@ function snapshot() {
     transactions,
     payments: [...payments.values()],
     withdrawals,
-    counters: { transactionId, withdrawalId, paymentIdCounter },
+    manualPayments,
+    counters: { transactionId, withdrawalId, paymentIdCounter, manualPaymentId },
   };
 }
 
@@ -74,10 +77,14 @@ function restore(data) {
   withdrawals.length = 0;
   withdrawals.push(...(data.withdrawals || []));
 
+  manualPayments.length = 0;
+  manualPayments.push(...(data.manualPayments || []));
+
   const c = data.counters || {};
   transactionId = c.transactionId || 0;
   withdrawalId = c.withdrawalId || 0;
   paymentIdCounter = c.paymentIdCounter || 0;
+  manualPaymentId = c.manualPaymentId || 0;
 }
 
 function scheduleSave() {
@@ -272,6 +279,7 @@ async function ensureUser(profile) {
     email: profile.email || '',
     avatar: profile.avatar || '',
     payout_card: '',
+    payout_phone: '',
     // Реквизиты приёма платежей продавца (деньги идут напрямую ему)
     pay_provider: '',
     yk_shop_id: '',
@@ -292,6 +300,16 @@ async function getUser(id) {
 async function setPayoutCard(userId, card) {
   const user = users.get(userId);
   if (user) user.payout_card = card;
+  scheduleSave();
+  return cloneUser(users.get(userId));
+}
+
+async function setPayoutDetails(userId, details) {
+  const user = users.get(userId);
+  if (user) {
+    if (typeof details.card === 'string') user.payout_card = details.card;
+    if (typeof details.phone === 'string') user.payout_phone = details.phone;
+  }
   scheduleSave();
   return cloneUser(users.get(userId));
 }
@@ -642,6 +660,152 @@ async function recordDirectPayment(paymentId, productId, buyerId, paidAmount) {
   return { ok: true, net };
 }
 
+// --- Ручная оплата (перевод по реквизитам + скриншот и квитанция) ------------
+
+function manualPaymentSummary(m) {
+  return {
+    id: m.id,
+    product_id: m.product_id,
+    product_title: m.product_title || '',
+    seller_id: m.seller_id,
+    buyer_id: m.buyer_id,
+    buyer_name: m.buyer_name || '',
+    buyer_email: m.buyer_email || '',
+    price: m.price,
+    recipient_typed: m.recipient_typed || '',
+    recipient_expected: m.recipient_expected || '',
+    amount_typed: m.amount_typed || 0,
+    status: m.status,
+    reason: m.reason || '',
+    created_at: m.created_at,
+    decided_at: m.decided_at || 0,
+    has_screenshot: Boolean(m.screenshot_data || m.screenshot_key),
+    has_receipt: Boolean(m.receipt_data || m.receipt_key),
+  };
+}
+
+async function createManualPayment(data) {
+  manualPaymentId += 1;
+  const id = `mp_${manualPaymentId}`;
+  const inDb = persistenceReady;
+
+  const record = {
+    id,
+    product_id: data.productId,
+    product_title: data.productTitle || '',
+    seller_id: data.sellerId,
+    buyer_id: data.buyerId,
+    buyer_name: data.buyerName || '',
+    buyer_email: data.buyerEmail || '',
+    price: data.price,
+    recipient_typed: data.recipientTyped || '',
+    recipient_expected: data.recipientExpected || '',
+    amount_typed: data.amountTyped || 0,
+    status: 'pending',
+    reason: '',
+    created_at: Date.now(),
+    decided_at: 0,
+    // Скриншот оплаты необязателен, квитанция обязательна
+    screenshot_key: data.screenshot ? `manual:${id}:screenshot` : '',
+    receipt_key: `manual:${id}:receipt`,
+    screenshot_mime: data.screenshot ? data.screenshotMime || 'image/png' : '',
+    receipt_mime: data.receiptMime || 'image/png',
+    // Без базы держим файлы прямо в записи (при базе — в store_files)
+    screenshot_data: inDb ? null : data.screenshot || null,
+    receipt_data: inDb ? null : data.receipt || null,
+  };
+
+  if (inDb) {
+    try {
+      if (data.screenshot) {
+        await putStoredFile(record.screenshot_key, data.screenshot);
+      }
+      await putStoredFile(record.receipt_key, data.receipt);
+    } catch (err) {
+      console.error('[db] не удалось сохранить файлы заявки:', err.message);
+    }
+  }
+
+  manualPayments.push(record);
+  scheduleSave();
+  return manualPaymentSummary(record);
+}
+
+async function listManualPayments(filter = {}) {
+  return manualPayments
+    .filter(
+      (m) =>
+        (!filter.sellerId || m.seller_id === filter.sellerId) &&
+        (!filter.buyerId || m.buyer_id === filter.buyerId) &&
+        (!filter.status || m.status === filter.status)
+    )
+    .sort((a, b) => b.created_at - a.created_at)
+    .map(manualPaymentSummary);
+}
+
+async function getManualPayment(id) {
+  const m = manualPayments.find((x) => x.id === id);
+  return m ? manualPaymentSummary(m) : null;
+}
+
+async function findPendingManualPayment(productId, buyerId) {
+  const m = manualPayments.find(
+    (x) => x.product_id === productId && x.buyer_id === buyerId && x.status === 'pending'
+  );
+  return m ? manualPaymentSummary(m) : null;
+}
+
+async function getManualPaymentFile(id, kind) {
+  const m = manualPayments.find((x) => x.id === id);
+  if (!m) return null;
+
+  const isScreenshot = kind === 'screenshot';
+  const mime = isScreenshot ? m.screenshot_mime : m.receipt_mime;
+  let data = isScreenshot ? m.screenshot_data || null : m.receipt_data || null;
+
+  if (!data) {
+    const key = isScreenshot ? m.screenshot_key : m.receipt_key;
+    if (key) {
+      try {
+        data = await readStoredFile(key);
+      } catch (err) {
+        console.error('[db] не удалось прочитать файл заявки:', err.message);
+      }
+    }
+  }
+
+  return data ? { mime: mime || 'image/png', data } : null;
+}
+
+async function confirmManualPayment(id, sellerId) {
+  const m = manualPayments.find((x) => x.id === id);
+  if (!m) return { error: 'not_found' };
+  if (m.seller_id !== sellerId) return { error: 'forbidden' };
+  if (m.status === 'confirmed') return { ok: true, duplicate: true };
+  if (m.status !== 'pending') return { error: 'not_pending' };
+
+  const result = await recordDirectPayment(`manual_${m.id}`, m.product_id, m.buyer_id, m.price);
+  if (result && result.error) return result;
+
+  m.status = 'confirmed';
+  m.decided_at = Date.now();
+  scheduleSave();
+  return { ok: true };
+}
+
+async function rejectManualPayment(id, sellerId, reason) {
+  const m = manualPayments.find((x) => x.id === id);
+  if (!m) return { error: 'not_found' };
+  if (m.seller_id !== sellerId) return { error: 'forbidden' };
+  if (m.status !== 'pending') return { error: 'not_pending' };
+
+  m.status = 'rejected';
+  m.reason = String(reason || '').slice(0, 500);
+  m.decided_at = Date.now();
+  scheduleSave();
+  return { ok: true };
+}
+
 // --- Withdrawals -----------------------------------------------------------
 
 async function createWithdrawal(userId, amount, feeCard) {
@@ -717,6 +881,7 @@ module.exports = {
   ensureUser,
   getUser,
   setPayoutCard,
+  setPayoutDetails,
   setPaymentSettings,
   setUserName,
   listUsers,
@@ -738,4 +903,11 @@ module.exports = {
   recordDirectPayment,
   createWithdrawal,
   listWithdrawals,
+  createManualPayment,
+  listManualPayments,
+  getManualPayment,
+  findPendingManualPayment,
+  getManualPaymentFile,
+  confirmManualPayment,
+  rejectManualPayment,
 };

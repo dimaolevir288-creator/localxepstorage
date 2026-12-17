@@ -521,15 +521,200 @@
       );
     } else {
       const price = Number(product.price) || 0;
-      const label = price > 0 ? "Купить за " + formatRub(price) : "Получить бесплатно";
+      const manual = data.manual || {};
 
-      const buyButton = makeButton(label, "btn-primary", function () {
-        purchase(product.id, buyButton);
-      });
+      if (manual.request) {
+        setStatus(
+          "Заявка на оплату №" +
+            manual.request.id +
+            " отправлена и ждёт подтверждения продавца. После подтверждения ресурс появится в ваших покупках.",
+          "info"
+        );
+      } else if (manual.available) {
+        renderManualForm(data);
+      }
 
-      elements.actions.append(buyButton);
-      elements.commissionNote.textContent = "Оплата проходит на защищённой странице ЮKassa. После успешной оплаты товар можно скачать сразу.";
-      elements.commissionNote.hidden = false;
+      if (data.onlinePayment) {
+        const label = price > 0 ? "Купить за " + formatRub(price) + " онлайн" : "Получить бесплатно";
+        const manualShown = manual.available && !manual.request;
+
+        const buyButton = makeButton(label, manualShown ? "btn-secondary" : "btn-primary", function () {
+          purchase(product.id, buyButton);
+        });
+
+        elements.actions.append(buyButton);
+        elements.commissionNote.textContent =
+          "Онлайн-оплата картой проходит на защищённой странице платёжной системы продавца (ЮKassa или Альфа-Банк). После оплаты товар можно скачать сразу.";
+        elements.commissionNote.hidden = false;
+      } else if (!manual.available && !manual.request) {
+        setStatus("Продавец пока не указал реквизиты для оплаты — покупка временно недоступна.", "info");
+      }
+    }
+  }
+
+  // Ручная оплата: покупатель переводит деньги по реквизитам продавца, прикладывает
+  // скриншот и квитанцию (оба обязательны) и ждёт подтверждения продавца.
+  function renderManualForm(data) {
+    const product = data.product;
+    const manual = data.manual || {};
+    const price = Number(product.price) || 0;
+
+    const form = document.createElement("form");
+    form.style.cssText = "display:grid;gap:12px;margin-top:8px;width:100%;";
+
+    const intro = document.createElement("p");
+    intro.className = "muted";
+    intro.textContent =
+      "Оплата переводом напрямую продавцу. Переведите " +
+      formatRub(price) +
+      " по реквизитам ниже, затем приложите скриншот оплаты и квитанцию — продавец проверит заявку и откроет доступ к файлу.";
+    form.append(intro);
+
+    const details = document.createElement("div");
+    details.style.cssText =
+      "padding:12px;border:1px solid rgba(255,255,255,.12);border-radius:12px;display:grid;gap:6px;font-size:14px;";
+
+    const detailsTitle = document.createElement("strong");
+    detailsTitle.textContent = "Реквизиты получателя";
+    details.append(detailsTitle);
+
+    if (manual.card) {
+      const cardLine = document.createElement("div");
+      cardLine.textContent = "Карта: " + manual.card;
+      details.append(cardLine);
+    }
+    if (manual.phone) {
+      const phoneLine = document.createElement("div");
+      phoneLine.textContent = "СБП (телефон): +" + manual.phone;
+      details.append(phoneLine);
+    }
+
+    const sumLine = document.createElement("div");
+    sumLine.textContent = "Сумма к оплате: " + formatRub(price);
+    details.append(sumLine);
+    form.append(details);
+
+    const recipientLabel = document.createElement("label");
+    recipientLabel.textContent = "Реквизиты получателя, на которые вы перевели";
+    const recipientInput = document.createElement("input");
+    recipientInput.type = "text";
+    recipientInput.name = "recipient";
+    recipientInput.required = true;
+    recipientInput.placeholder = manual.card || manual.phone || "";
+    recipientLabel.append(recipientInput);
+    form.append(recipientLabel);
+
+    const amountLabel = document.createElement("label");
+    amountLabel.textContent = "Сумма платежа, ₽";
+    const amountInput = document.createElement("input");
+    amountInput.type = "text";
+    amountInput.name = "amount";
+    amountInput.required = true;
+    amountInput.value = String(price);
+    amountLabel.append(amountInput);
+    form.append(amountLabel);
+
+    const screenshotLabel = document.createElement("label");
+    screenshotLabel.textContent = "Скриншот перевода (необязательно)";
+    const screenshotInput = document.createElement("input");
+    screenshotInput.type = "file";
+    screenshotInput.name = "screenshot";
+    screenshotInput.accept = "image/*,application/pdf";
+    screenshotInput.required = false;
+    screenshotLabel.append(screenshotInput);
+    form.append(screenshotLabel);
+
+    const receiptLabel = document.createElement("label");
+    receiptLabel.textContent = "Квитанция об успешной оплате (обязательно)";
+    const receiptInput = document.createElement("input");
+    receiptInput.type = "file";
+    receiptInput.name = "receipt";
+    receiptInput.accept = "image/*,application/pdf";
+    receiptInput.required = true;
+    receiptLabel.append(receiptInput);
+    form.append(receiptLabel);
+
+    const errorLine = document.createElement("p");
+    errorLine.style.cssText = "margin:0;color:#ff5d73;font-size:13px;";
+    errorLine.hidden = true;
+    form.append(errorLine);
+
+    const submitButton = makeButton("Отправить на проверку продавцу", "btn-primary", function () {
+      submitManualPayment(data, form, submitButton, errorLine);
+    });
+    form.append(submitButton);
+
+    // Enter в поле не должен перезагружать страницу
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      submitManualPayment(data, form, submitButton, errorLine);
+    });
+
+    elements.actions.append(form);
+  }
+
+  async function submitManualPayment(data, form, button, errorLine) {
+    errorLine.hidden = true;
+
+    const recipient = form.querySelector('[name="recipient"]').value.trim();
+    const amount = form.querySelector('[name="amount"]').value.trim();
+    const screenshot = form.querySelector('[name="screenshot"]').files[0];
+    const receipt = form.querySelector('[name="receipt"]').files[0];
+
+    if (!recipient || !amount) {
+      errorLine.textContent = "Заполните сумму платежа и реквизиты получателя.";
+      errorLine.hidden = false;
+      return;
+    }
+    if (!receipt) {
+      errorLine.textContent = "Приложите квитанцию об успешной оплате — это обязательный файл.";
+      errorLine.hidden = false;
+      return;
+    }
+
+    const body = new FormData();
+    body.append("recipient", recipient);
+    body.append("amount", amount);
+    if (screenshot) {
+      body.append("screenshot", screenshot);
+    }
+    body.append("receipt", receipt);
+
+    button.disabled = true;
+    elements.paymentLoading.hidden = false;
+
+    try {
+      const response = await fetch(
+        "/api/products/" + encodeURIComponent(data.product.id) + "/manual-payment",
+        { method: "POST", credentials: "same-origin", body: body }
+      );
+
+      const result = await response.json().catch(() => ({}));
+
+      if (response.status === 401) {
+        const next = location.pathname + location.search;
+        window.location.href = "/auth/yandex?next=" + encodeURIComponent(next);
+        return;
+      }
+
+      if (!response.ok) {
+        errorLine.textContent = result.error || "Не удалось отправить заявку.";
+        errorLine.hidden = false;
+        button.disabled = false;
+        elements.paymentLoading.hidden = true;
+        return;
+      }
+
+      setStatus(
+        "Заявка отправлена продавцу. Он проверит квитанцию и откроет доступ к файлу.",
+        "success"
+      );
+      await loadProduct();
+    } catch {
+      errorLine.textContent = "Нет связи с сервером. Попробуйте ещё раз.";
+      errorLine.hidden = false;
+      button.disabled = false;
+      elements.paymentLoading.hidden = true;
     }
   }
 

@@ -713,6 +713,31 @@ app.post('/api/account/payout-card', requireUser, wrap(async (req, res) => {
   res.json({ payoutCard: updated.payout_card });
 }));
 
+// Реквизиты для ручной оплаты: карта и/или телефон для СБП. Покупатель увидит
+// их на странице товара и будет переводить деньги напрямую продавцу.
+app.post('/api/account/payout-details', requireUser, wrap(async (req, res) => {
+  const card = String(req.body.card || '').replace(/[\s-]/g, '');
+  const phoneDigits = normalizePhone(req.body.phone);
+
+  if (card && !/^\d{16}$/.test(card)) {
+    return res.status(400).json({ error: 'Номер карты должен содержать 16 цифр.' });
+  }
+  if (phoneDigits && !/^7\d{10}$/.test(phoneDigits)) {
+    return res
+      .status(400)
+      .json({ error: 'Телефон для СБП должен быть российским номером (10–11 цифр).' });
+  }
+  if (!card && !phoneDigits) {
+    return res.status(400).json({ error: 'Укажите номер карты или телефон для СБП.' });
+  }
+
+  const updated = await store.setPayoutDetails(req.user.id, {
+    card,
+    phone: phoneDigits,
+  });
+  res.json({ payoutCard: updated.payout_card, payoutPhone: updated.payout_phone });
+}));
+
 // --- Платёжные настройки продавца ------------------------------------------
 // Деньги покупателей идут напрямую в эквайринг продавца, поэтому каждый продавец
 // подключает СВОИ реквизиты: ЮKassa (shopId + секретный ключ) или Альфа-Банк
@@ -985,11 +1010,24 @@ app.get('/api/products/:id', wrap(async (req, res) => {
   if (!product) return res.status(404).json({ error: 'Товар не найден.' });
 
   const user = await currentUser(req);
+  const seller = await store.getUser(product.seller_id);
+  const manualCard = seller ? String(seller.payout_card || '') : '';
+  const manualPhone = seller ? String(seller.payout_phone || '') : '';
+
   res.json({
     product: publicProduct(product),
     owned: user ? await store.hasPurchase(product.id, user.id) : false,
     isSeller: user ? product.seller_id === user.id : false,
     loggedIn: Boolean(user),
+    onlinePayment: Boolean(sellerPaymentConfig(seller)),
+    manual: {
+      available: Boolean(
+        manualCard.replace(/\D/g, '') || manualPhone.replace(/\D/g, '')
+      ),
+      card: manualCard,
+      phone: manualPhone,
+      request: user ? await store.findPendingManualPayment(product.id, user.id) : null,
+    },
   });
 }));
 
@@ -1364,6 +1402,217 @@ app.post('/api/withdrawals', requireUser, wrap(async (req, res) => {
     ...result,
   });
 }));
+
+// --- Ручная оплата: перевод по реквизитам продавца + скриншот и квитанция ---
+// Деньги идут напрямую продавцу (на его карту или СБП-телефон). Покупатель
+// прикладывает скриншот оплаты и квитанцию (оба обязательны), вводит сумму и
+// реквизиты получателя — сервер сверяет их с реквизитами продавца и ценой.
+// Затем продавец подтверждает оплату в кабинете, и товар открывается.
+
+const manualUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 2 },
+});
+
+function normalizeDigits(value) {
+  return String(value || '').replace(/\D/g, '');
+}
+
+function normalizePhone(value) {
+  const digits = normalizeDigits(value);
+  if (digits.length === 11 && digits.startsWith('8')) return '7' + digits.slice(1);
+  return digits;
+}
+
+// Совпадают ли введённые покупателем реквизиты получателя с реквизитами продавца
+function recipientMatches(typed, seller) {
+  const typedDigits = normalizeDigits(typed);
+  if (!typedDigits || !seller) return false;
+
+  const card = normalizeDigits(seller.payout_card);
+  if (card && typedDigits === card) return true;
+
+  const phone = normalizePhone(seller.payout_phone);
+  if (phone) {
+    const typedPhone = normalizePhone(typed);
+    if (typedPhone === phone) return true;
+    if (typedDigits.length === 10 && phone.endsWith(typedDigits)) return true;
+  }
+
+  return false;
+}
+
+app.post(
+  '/api/products/:id/manual-payment',
+  requireUser,
+  manualUpload.fields([
+    { name: 'screenshot', maxCount: 1 },
+    { name: 'receipt', maxCount: 1 },
+  ]),
+  wrap(async (req, res) => {
+    const product = await store.getProduct(req.params.id);
+    if (!product) return res.status(404).json({ error: 'Товар не найден.' });
+    if (product.seller_id === req.user.id) {
+      return res.status(400).json({ error: 'Нельзя купить собственный ресурс.' });
+    }
+    if (!(Number(product.price) > 0)) {
+      return res.status(400).json({ error: 'Ресурс бесплатный — скачайте его без оплаты.' });
+    }
+    if (await store.hasPurchase(product.id, req.user.id)) {
+      return res.status(409).json({ error: 'Этот ресурс уже куплен.' });
+    }
+    if (await store.findPendingManualPayment(product.id, req.user.id)) {
+      return res
+        .status(409)
+        .json({ error: 'Заявка на этот ресурс уже на проверке у продавца.' });
+    }
+
+    const seller = await store.getUser(product.seller_id);
+    const sellerCard = normalizeDigits(seller && seller.payout_card);
+    const sellerPhone = normalizePhone(seller && seller.payout_phone);
+    if (!sellerCard && !sellerPhone) {
+      return res.status(503).json({ error: 'Продавец не указал реквизиты для оплаты.' });
+    }
+
+    const screenshot = req.files && req.files.screenshot && req.files.screenshot[0];
+    const receipt = req.files && req.files.receipt && req.files.receipt[0];
+
+    if (!receipt) {
+      return res.status(400).json({
+        error: 'Приложите квитанцию об успешной оплате — это обязательный файл.',
+        code: 'files_required',
+      });
+    }
+
+    const allowedMime = /^(image\/(png|jpeg|jpg|webp|gif)|application\/pdf)$/i;
+    if (!allowedMime.test(receipt.mimetype)) {
+      return res.status(400).json({
+        error: 'Квитанция должна быть изображением (PNG, JPG, WEBP, GIF) или PDF.',
+      });
+    }
+    if (screenshot && !allowedMime.test(screenshot.mimetype)) {
+      return res.status(400).json({
+        error: 'Скриншот оплаты должен быть изображением (PNG, JPG, WEBP, GIF) или PDF.',
+      });
+    }
+
+    const recipientTyped = String(req.body.recipient || '').trim();
+    const amountTyped = Number(
+      String(req.body.amount || '')
+        .replace(',', '.')
+        .replace(/\s/g, '')
+    );
+
+    if (!recipientMatches(recipientTyped, seller)) {
+      return res.status(400).json({
+        code: 'recipient_mismatch',
+        error:
+          'Реквизиты получателя не совпадают с реквизитами продавца. Укажите точно тот номер карты или телефон, который показан выше.',
+      });
+    }
+
+    if (
+      !Number.isFinite(amountTyped) ||
+      Math.round(amountTyped * 100) !== Math.round(Number(product.price) * 100)
+    ) {
+      return res.status(400).json({
+        code: 'amount_mismatch',
+        error: `Сумма платежа должна быть ровно ${product.price} \u20bd.`,
+      });
+    }
+
+    const created = await store.createManualPayment({
+      productId: product.id,
+      productTitle: product.title,
+      sellerId: product.seller_id,
+      buyerId: req.user.id,
+      buyerName: req.user.name,
+      buyerEmail: req.user.email,
+      price: Number(product.price),
+      recipientTyped,
+      recipientExpected: sellerCard || sellerPhone,
+      amountTyped: Math.round(amountTyped * 100) / 100,
+      screenshot: screenshot ? screenshot.buffer : null,
+      screenshotMime: screenshot ? screenshot.mimetype : '',
+      receipt: receipt.buffer,
+      receiptMime: receipt.mimetype,
+    });
+
+    res.status(201).json({ ok: true, request: created });
+  })
+);
+
+// Заявки на оплату: входящие (продавец) и исходящие (покупатель)
+app.get(
+  '/api/manual-payments',
+  requireUser,
+  wrap(async (req, res) => {
+    const incoming = await store.listManualPayments({ sellerId: req.user.id });
+    const outgoing = await store.listManualPayments({ buyerId: req.user.id });
+    res.json({ incoming, outgoing });
+  })
+);
+
+// Файл заявки (скриншот или квитанция) — видит продавец товара и покупатель заявки.
+app.get(
+  '/api/manual-payments/:id/file/:kind',
+  requireUser,
+  wrap(async (req, res) => {
+    const kind = req.params.kind;
+    if (kind !== 'screenshot' && kind !== 'receipt') {
+      return res.status(404).json({ error: 'Неизвестный файл.' });
+    }
+
+    const request = await store.getManualPayment(req.params.id);
+    if (!request) return res.status(404).json({ error: 'Заявка не найдена.' });
+    if (request.seller_id !== req.user.id && request.buyer_id !== req.user.id) {
+      return res.status(403).json({ error: 'Нет доступа к файлу заявки.' });
+    }
+
+    const file = await store.getManualPaymentFile(request.id, kind);
+    if (!file) return res.status(404).json({ error: 'Файл не найден.' });
+
+    res.type(file.mime || 'application/octet-stream');
+    res.set('Cache-Control', 'private, max-age=600');
+    res.send(file.data);
+  })
+);
+
+app.post(
+  '/api/manual-payments/:id/confirm',
+  requireUser,
+  wrap(async (req, res) => {
+    const result = await store.confirmManualPayment(req.params.id, req.user.id);
+    if (result.error === 'not_found') return res.status(404).json({ error: 'Заявка не найдена.' });
+    if (result.error === 'forbidden') {
+      return res.status(403).json({ error: 'Это заявка другого продавца.' });
+    }
+    if (result.error === 'not_pending') {
+      return res.status(409).json({ error: 'Заявка уже обработана.' });
+    }
+    if (result.error) return res.status(400).json({ error: 'Не удалось подтвердить оплату.' });
+
+    res.json({ ok: true, duplicate: Boolean(result.duplicate) });
+  })
+);
+
+app.post(
+  '/api/manual-payments/:id/reject',
+  requireUser,
+  wrap(async (req, res) => {
+    const result = await store.rejectManualPayment(req.params.id, req.user.id, req.body.reason);
+    if (result.error === 'not_found') return res.status(404).json({ error: 'Заявка не найдена.' });
+    if (result.error === 'forbidden') {
+      return res.status(403).json({ error: 'Это заявка другого продавца.' });
+    }
+    if (result.error === 'not_pending') {
+      return res.status(409).json({ error: 'Заявка уже обработана.' });
+    }
+    if (result.error) return res.status(400).json({ error: 'Не удалось отклонить заявку.' });
+
+    res.json({ ok: true });
+  })
+);
 
 // --- Errors & static ------------------------------------------------------
 
