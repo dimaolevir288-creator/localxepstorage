@@ -12,15 +12,42 @@ const store = require('./db');
 const storage = require('./storage');
 const { scanFile } = require('./scanner');
 
-for (const envFile of [
+// Загружаем .env из всех мест, где он может оказаться:
+//  - shop/instance/.env и shop/.env (локально и как файл в репозитории);
+//  - .env в корне репозитория (Render: Secret File с путём ".env");
+//  - /etc/secrets/* — туда Render монтирует Secret Files по умолчанию
+//    (файл с именем ".env" окажется в /etc/secrets/.env).
+const envCandidates = [
   path.join(__dirname, '..', 'instance', '.env'),
   path.join(__dirname, '..', '.env'),
-]) {
+  path.join(__dirname, '..', '..', '.env'),
+  path.join(__dirname, '..', '..', 'instance', '.env'),
+  path.join('/etc/secrets', '.env'),
+];
+
+try {
+  for (const entry of fs.readdirSync('/etc/secrets')) {
+    if (entry.includes('env')) envCandidates.push(path.join('/etc/secrets', entry));
+  }
+} catch {
+  // не Render — папки нет
+}
+
+const loadedEnvFiles = [];
+
+for (const envFile of envCandidates) {
   try {
     process.loadEnvFile(envFile);
+    loadedEnvFiles.push(envFile);
   } catch {
-    // файла нет — пропускаем
+    // файла нет или не читается — пропускаем
   }
+}
+
+if (loadedEnvFiles.length) {
+  console.log('Файлы окружения загружены:', loadedEnvFiles.join(', '));
+} else {
+  console.log('Файлы .env не найдены (проверял: ' + envCandidates.join(', ') + '). Используются только переменные окружения.');
 }
 //https://oauth.yandex.ru/token
 
