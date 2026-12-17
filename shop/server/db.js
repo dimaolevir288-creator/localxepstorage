@@ -141,7 +141,7 @@ async function readStoredFile(key) {
   return buf;
 }
 
-async function init() {
+async function initOnce() {
   if (!dbConfigured()) {
     console.log('[db] DATABASE_URL не задан — данные хранятся в памяти процесса');
     return false;
@@ -214,6 +214,34 @@ async function init() {
     persistenceReady = false;
     return false;
   }
+}
+
+async function init() {
+  if (!dbConfigured()) {
+    console.log('[db] DATABASE_URL не задан — данные хранятся в памяти процесса');
+    return false;
+  }
+
+  // Neon после паузы «просыпается» — пробуем несколько раз подряд
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const ok = await initOnce();
+    if (ok) return true;
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+
+  console.warn(
+    '[db] база недоступна — пока работаем в памяти, повторяем подключение в фоне каждые 15 с'
+  );
+  const retry = setInterval(async () => {
+    const ok = await initOnce();
+    if (ok) {
+      clearInterval(retry);
+      console.log('[db] подключение к PostgreSQL восстановлено');
+    }
+  }, 15000);
+  if (retry.unref) retry.unref();
+
+  return false;
 }
 
 // --- Settings --------------------------------------------------------------
