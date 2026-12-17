@@ -288,8 +288,17 @@ async function applyPaymentStatus(paymentId, status) {
   return true;
 }
 
-// Прямой платёж за товар: продавец получает полную сумму без комиссии сайта
-async function recordDirectPayment(paymentId, productId, buyerId) {
+// Прямой платёж за товар: продавец получает полную сумму без комиссии сайта.
+// Идемпотентно: повторный вызов с тем же paymentId (вебхук + опрос статуса)
+// ничего не начисляет повторно.
+async function recordDirectPayment(paymentId, productId, buyerId, paidAmount) {
+  for (const payment of payments.values()) {
+    if (payment.payment_id === paymentId) return { ok: true, duplicate: true };
+  }
+  if (purchases.some((p) => p.product_id === productId && p.buyer_id === buyerId)) {
+    return { ok: true, duplicate: true };
+  }
+
   const product = products.get(productId);
   if (!product) return { error: 'product_not_found' };
 
@@ -298,7 +307,8 @@ async function recordDirectPayment(paymentId, productId, buyerId) {
 
   const seller = users.get(product.seller_id);
   const now = Date.now();
-  const net = product.price;
+  // Сумма, реально оплаченная покупателем (если не передана — цена товара).
+  const net = Number.isFinite(paidAmount) && paidAmount > 0 ? paidAmount : product.price;
 
   paymentIdCounter += 1;
   const recordId = `direct_${paymentIdCounter}`;

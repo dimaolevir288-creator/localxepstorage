@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Оплата — Local_xep Store</title>
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+
+  <style>
+    :root {
+      --bg: #0d1117;
+      --bg-light: #151b24;
+      --card: #1b2430;
+      --green: #39d353;
+      --green-light: #64ed78;
+      --text: #ffffff;
+      --muted: #9ba8b8;
+      --border: #2b394a;
+      --orange: #ffb703;
+      --red: #ff5d73;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      font-family: Arial, Helvetica, sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(57, 211, 83, 0.16), transparent 34%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    [hidden] { display: none !important; }
+
+    .container { width: min(1180px, 92%); margin: 0 auto; }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(13, 17, 23, 0.94);
+    }
+
+    .header-inner {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 21px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .logo-icon {
+      width: 39px;
+      height: 39px;
+      display: block;
+      border-radius: 9px;
+      flex: none;
+    }
+
+    .header-link { color: var(--muted); font-size: 14px; transition: 0.2s ease; }
+    .header-link:hover { color: var(--green); }
+
+    main { flex: 1; display: flex; align-items: center; padding: 60px 0; }
+
+    .pay-card {
+      width: min(620px, 100%);
+      margin: 0 auto;
+      padding: 40px 34px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--card);
+      box-shadow: 0 20px 80px rgba(0, 0, 0, 0.35);
+      text-align: center;
+    }
+
+    .pay-icon {
+      width: 82px;
+      height: 82px;
+      display: grid;
+      place-items: center;
+      margin: 0 auto 22px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--bg-light);
+      font-size: 36px;
+    }
+
+    h1 { margin-bottom: 12px; font-size: clamp(24px, 4vw, 32px); line-height: 1.15; }
+
+    .pay-text { margin: 0 auto 26px; color: var(--muted); font-size: 16px; }
+
+    .pay-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+
+    .btn {
+      min-height: 46px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 22px;
+      border: 0;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.2s ease;
+    }
+
+    .btn-primary { color: #071009; background: var(--green); }
+    .btn-primary:hover { background: var(--green-light); transform: translateY(-1px); }
+    .btn-secondary { border: 1px solid var(--border); color: var(--text); background: transparent; }
+    .btn-secondary:hover { background: var(--bg-light); }
+
+    .mode-success .pay-icon { border-color: rgba(57, 211, 83, 0.5); background: rgba(57, 211, 83, 0.12); }
+    .mode-success h1 { color: var(--green); }
+    .mode-error .pay-icon { border-color: rgba(255, 93, 115, 0.5); background: rgba(255, 93, 115, 0.1); }
+    .mode-error h1 { color: var(--red); }
+    .mode-wait .pay-icon { border-color: rgba(255, 183, 3, 0.5); background: rgba(255, 183, 3, 0.1); }
+
+    footer {
+      padding: 26px 0;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    @media (max-width: 600px) {
+      .pay-card { padding: 28px 20px; }
+    }
+  </style>
+</head>
+
+<body class="mode-wait">
+<header>
+  <div class="container header-inner">
+    <a href="/" class="logo">
+      <img class="logo-icon" src="icon.svg" alt="Local_xep Store" />
+      <span>Local_xep Store</span>
+    </a>
+
+    <a href="/" class="header-link">← На главную</a>
+  </div>
+</header>
+
+<main>
+  <div class="container">
+    <div class="pay-card">
+      <div class="pay-icon" id="payIcon">⏳</div>
+
+      <h1 id="payTitle">Проверяем оплату…</h1>
+
+      <p class="pay-text" id="payText">
+        Не закрывайте страницу — это займёт несколько секунд.
+      </p>
+
+      <div class="pay-actions" id="payActions" hidden>
+        <a href="/account.html" class="btn btn-primary" id="payPrimary">Перейти в личный кабинет</a>
+        <a href="/" class="btn btn-secondary">На главную</a>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  © 2026 Local_xep Store. Магазин ресурсов для Minecraft.
+</footer>
+
+<script>
+  (function () {
+    var titleEl = document.getElementById("payTitle");
+    var textEl = document.getElementById("payText");
+    var iconEl = document.getElementById("payIcon");
+    var actions = document.getElementById("payActions");
+    var primary = document.getElementById("payPrimary");
+
+    var tried = 0;
+    var maxTries = 20;
+
+    function show(mode, icon, title, text, button) {
+      document.body.className = "mode-" + mode;
+      iconEl.textContent = icon;
+      titleEl.textContent = title;
+      textEl.textContent = text;
+      if (button) {
+        primary.textContent = button.text;
+        primary.href = button.href;
+        actions.hidden = false;
+      }
+    }
+
+    async function poll() {
+      tried += 1;
+
+      try {
+        var response = await fetch("/api/payments/yookassa/status", {
+          credentials: "same-origin"
+        });
+
+        if (response.status === 401) {
+          show(
+            "error",
+            "🔒",
+            "Нужно войти в аккаунт",
+            "Войдите через Yandex ID, чтобы проверить результат оплаты.",
+            { text: "Войти через Yandex", href: "/auth/yandex?next=" + encodeURIComponent("/payment-return") }
+          );
+          return;
+        }
+
+        if (response.ok) {
+          var data = await response.json().catch(function () { return {}; });
+
+          if (data.status === "succeeded") {
+            show(
+              "success",
+              "✅",
+              "Оплата прошла",
+              "Товар уже доступен — его можно скачать со страницы ресурса или из личного кабинета.",
+              { text: "Перейти к моим покупкам", href: "/account.html" }
+            );
+            return;
+          }
+
+          if (data.status === "canceled") {
+            show(
+              "error",
+              "❌",
+              "Оплата не прошла",
+              "Платёж отменён или отклонён банком. Вы можете попробовать ещё раз.",
+              { text: "Вернуться на главную", href: "/" }
+            );
+            return;
+          }
+
+          if (data.status === "none") {
+            show(
+              "wait",
+              "ℹ️",
+              "Нет данных об оплате",
+              "Если вы только что оплатили — подождите пару секунд и обновите страницу.",
+              { text: "На главную", href: "/" }
+            );
+            return;
+          }
+
+          if (data.status === "not_configured") {
+            show(
+              "error",
+              "⚙️",
+              "Оплата пока не настроена",
+              "Администратор ещё не подключил приём платежей.",
+              { text: "На главную", href: "/" }
+            );
+            return;
+          }
+        }
+      } catch (error) {
+        // сеть мигнула — попробуем ещё раз
+      }
+
+      if (tried >= maxTries) {
+        show(
+          "wait",
+          "⏳",
+          "Оплата ещё обрабатывается",
+          "Мы не получили подтверждение от банка. Проверьте покупку в личном кабинете чуть позже.",
+          { text: "Перейти в личный кабинет", href: "/account.html" }
+        );
+        return;
+      }
+
+      setTimeout(poll, 2000);
+    }
+
+    poll();
+  })();
+</script>
+</body>
+</html>

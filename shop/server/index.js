@@ -324,6 +324,9 @@ function publicProduct(product) {
 // YooKassa
 // ---------------------------------------------------------------------------
 
+// Последний созданный платёж по пользователю: userId -> { paymentId, productId, createdAt }
+const pendingPayments = new Map();
+
 function yookassaConfigured() {
   return Boolean(config.yookassa.shopId && config.yookassa.secretKey);
 }
@@ -780,9 +783,12 @@ app.post('/api/products/:id/purchase', requireUser, wrap(async (req, res) => {
       '/payments',
       {
         amount: { value: `${product.price}.00`, currency: 'RUB' },
-        capture: false,
+        // capture: true — деньги списываются сразу после оплаты (одностадийный платёж).
+        // При capture: false платёж остаётся в waiting_for_capture и его нужно
+        // подтверждать отдельным запросом /capture, иначе он истечёт и вернётся покупателю.
+        capture: true,
         description: `Покупка: ${product.title}`,
-        metadata: { product_id: product.id, buyer_id: req.user.id, buyer_name: req.user.name, buyer_email: req.user.email },
+        metadata: { product_id: product.id, buyer_id: req.user.id, buyer_name: req.user.name },
         confirmation: {
           type: 'redirect',
           return_url: `${config.baseUrl}/payment-return`,
@@ -790,6 +796,14 @@ app.post('/api/products/:id/purchase', requireUser, wrap(async (req, res) => {
       },
       crypto.randomUUID()
     );
+
+    // Запоминаем последний платёж пользователя — страница /payment-return по нему
+    // узнает, что проверять, даже если вебхук от ЮKassa ещё не пришёл.
+    pendingPayments.set(req.user.id, {
+      paymentId: payment.id,
+      productId: product.id,
+      createdAt: Date.now(),
+    });
 
     res.json({ paymentId: payment.id, confirmationUrl: payment.confirmation?.confirmation_url });
   } catch (err) {
@@ -856,34 +870,83 @@ app.get('/api/purchases/:productId/download', requireUser, wrap(async (req, res)
 // Сайт не видит данные карты. Покупатель вводит карту на странице оплаты ЮKassa.
 // ЮKassa присылает webhook с результатом — сайт только проверяет и выдаёт товар.
 
+// Проверяет платёж в ЮKassa и, если он успешно оплачен, выдаёт товар (ровно один раз).
+// Возвращает состояние: succeeded | pending | canceled | unknown
+async function confirmYookassaPayment(paymentId) {
+  if (!yookassaConfigured() || !paymentId) return 'unknown';
+
+  const remote = await yookassaRequest('GET', `/payments/${encodeURIComponent(paymentId)}`);
+  if (!remote || !remote.id) return 'unknown';
+
+  if (remote.status === 'canceled') return 'canceled';
+
+  if (remote.status === 'succeeded' && remote.paid === true) {
+    const metadata = remote.metadata || {};
+    const productId = metadata.product_id;
+    const buyerId = metadata.buyer_id;
+
+    if (productId && buyerId) {
+      const paidAmount = Math.round(Number(remote.amount?.value || 0));
+      const result = await store.recordDirectPayment(
+        paymentId,
+        productId,
+        buyerId,
+        paidAmount
+      );
+      if (result.error) {
+        console.error('recordDirectPayment error:', result.error);
+      }
+    }
+    return 'succeeded';
+  }
+
+  return 'pending';
+}
+
+// Вебхук ЮKassa (URL указывается в кабинете ЮKassa):
+// https://<адрес сайта>/api/payments/yookassa/webhook
+// События ЮKassa не подписаны, поэтому мы перепроверяем платёж запросом к API.
 app.post('/api/payments/yookassa/webhook', wrap(async (req, res) => {
   const paymentId = req.body?.object?.id;
   if (!paymentId) return res.status(400).end();
   if (!yookassaConfigured()) return res.status(503).end();
 
   try {
-    const remote = await yookassaRequest('GET', `/payments/${encodeURIComponent(paymentId)}`);
-
-    if (remote.status === 'succeeded' && remote.pending) {
-      // Платёж успешен — зачисляем продавцу и выдаём товар
-      const metadata = remote.metadata || {};
-      const productId = metadata.product_id;
-      const buyerId = metadata.buyer_id;
-
-      if (productId && buyerId) {
-        const result = await store.recordDirectPayment(paymentId, productId, buyerId);
-        if (result.error) {
-          console.error('recordDirectPayment error:', result.error);
-        }
-      }
-    }
-
+    await confirmYookassaPayment(paymentId);
     res.status(200).end();
   } catch (err) {
     console.error('YooKassa webhook error:', err);
     res.status(500).end();
   }
 }));
+
+// Статус последнего платежа пользователя — для страницы /payment-return.
+// Заодно подтверждает платёж, если вебхук ещё не пришёл.
+app.get('/api/payments/yookassa/status', requireUser, wrap(async (req, res) => {
+  const pending = pendingPayments.get(req.user.id);
+  if (!pending) return res.json({ status: 'none' });
+
+  if (!yookassaConfigured()) return res.json({ status: 'not_configured' });
+
+  let state = 'unknown';
+  try {
+    state = await confirmYookassaPayment(pending.paymentId);
+  } catch (err) {
+    console.error('YooKassa status error:', err);
+    return res.json({ status: 'unknown' });
+  }
+
+  if (state === 'succeeded' || state === 'canceled') {
+    pendingPayments.delete(req.user.id);
+  }
+
+  res.json({ status: state, paymentId: pending.paymentId, productId: pending.productId });
+}));
+
+// Страница, на которую ЮKassa возвращает покупателя после оплаты.
+app.get('/payment-return', (_req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'payment-return.html'));
+});
 
 // --- Withdrawals (продавец выводит заработанное) ---------------------------
 
