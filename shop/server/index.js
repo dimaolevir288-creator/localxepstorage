@@ -131,6 +131,29 @@ const fallbackBaseUrl = renderHost
   : 'https://localxepstorage.gikon128.workers.dev';
 const baseUrl = (process.env.BASE_URL || fallbackBaseUrl).replace(/\/$/, '');
 
+// Адрес возврата после входа через Yandex. Частая ошибка при правке .env —
+// задвоенная схема (https://https://host/) или кавычки/пробелы. Чиним и,
+// если адрес всё равно невалидный, берём адрес сайта.
+function normalizeRedirectUri(raw, siteBaseUrl) {
+  let value = String(raw || '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
+  while (/^https?:\/\/(?=https?:\/\/)/i.test(value)) {
+    value = value.replace(/^https?:\/\//i, '');
+  }
+  if (!value) return `${siteBaseUrl}/`;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('bad protocol');
+    return value;
+  } catch {
+    console.warn(
+      `YANDEX_ID_REDIRECT_URI (${raw}) — некорректный адрес, использую ${siteBaseUrl}/`
+    );
+    return `${siteBaseUrl}/`;
+  }
+}
+
 const config = {
   port: Number(process.env.PORT || 3000),
   baseUrl,
@@ -139,7 +162,7 @@ const config = {
   yandex: {
     clientId: process.env.YANDEX_ID_CLIENT_ID || '',
     clientSecret: process.env.YANDEX_ID_CLIENT_SECRET || '',
-    redirectUri: process.env.YANDEX_ID_REDIRECT_URI || `${baseUrl}/`,
+    redirectUri: normalizeRedirectUri(process.env.YANDEX_ID_REDIRECT_URI, baseUrl),
   },
 
   yookassa: {
