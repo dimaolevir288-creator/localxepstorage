@@ -435,6 +435,18 @@
       </div>
 
       <div class="account-card">
+        <h3>Приём платежей</h3>
+
+        <p class="muted" id="paymentDetails">
+          Платёжный провайдер не подключён.
+        </p>
+
+        <button class="btn btn-secondary" onclick="openPaymentModal()">
+          Настроить оплату
+        </button>
+      </div>
+
+      <div class="account-card">
         <h3>Мои ресурсы</h3>
 
         <p class="muted" id="myProductsEmpty">
@@ -546,6 +558,74 @@
 
       <button class="btn btn-primary" type="submit">
         Сохранить карту
+      </button>
+    </form>
+  </div>
+</div>
+
+<div id="paymentModal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2>Приём платежей</h2>
+
+      <button
+        class="modal-close"
+        onclick="closePaymentModal()"
+        aria-label="Закрыть"
+      >
+        ×
+      </button>
+    </div>
+
+    <form id="paymentForm">
+      <p class="muted" style="margin-bottom: 16px;">
+        Деньги покупателей поступают напрямую в ваш эквайринг. Заполните реквизиты
+        ЮKassa или Альфа-Банка — используется тот провайдер, чьи реквизиты заданы.
+      </p>
+
+      <label>
+        Провайдер
+        <select id="paymentProvider" name="provider">
+          <option value="">Автоматически</option>
+          <option value="yookassa">ЮKassa</option>
+          <option value="alfa">Альфа-Банк</option>
+        </select>
+      </label>
+
+      <label>
+        ЮKassa — shopId
+        <input type="text" id="ykShopIdInput" placeholder="123456" autocomplete="off" />
+      </label>
+
+      <label>
+        ЮKassa — секретный ключ
+        <input
+          type="password"
+          id="ykSecretInput"
+          placeholder="live_..."
+          autocomplete="off"
+        />
+      </label>
+
+      <label>
+        Альфа-Банк — логин API
+        <input type="text" id="alfaLoginInput" placeholder="логин эквайринга" autocomplete="off" />
+      </label>
+
+      <label>
+        Альфа-Банк — пароль API
+        <input
+          type="password"
+          id="alfaPasswordInput"
+          placeholder="пароль эквайринга"
+          autocomplete="off"
+        />
+      </label>
+
+      <p id="paymentResult" class="muted" style="margin-bottom: 16px;"></p>
+
+      <button class="btn btn-primary" type="submit">
+        Сохранить
       </button>
     </form>
   </div>
@@ -755,6 +835,89 @@
       }
     });
 
+  function openPaymentModal() {
+    const modal = document.getElementById("paymentModal");
+    if (!modal) return;
+
+    const settings = window.__paymentSettings || {};
+    document.getElementById("paymentProvider").value = settings.provider || "";
+    document.getElementById("ykShopIdInput").value = settings.yookassaShopId || "";
+    document.getElementById("ykSecretInput").value = "";
+    document.getElementById("alfaLoginInput").value = settings.alfaLogin || "";
+    document.getElementById("alfaPasswordInput").value = "";
+    document.getElementById("paymentResult").textContent = "";
+
+    modal.classList.add("active");
+  }
+
+  function closePaymentModal() {
+    const modal = document.getElementById("paymentModal");
+    if (modal) modal.classList.remove("active");
+  }
+
+  document
+    .getElementById("paymentForm")
+    .addEventListener("submit", async function(event) {
+      event.preventDefault();
+
+      const result = document.getElementById("paymentResult");
+      const submitBtn = this.querySelector('button[type="submit"]');
+
+      submitBtn.disabled = true;
+      result.textContent = "Сохраняю...";
+      result.style.color = "#9ba8b8";
+
+      try {
+        const response = await fetch("/api/account/payment-settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            provider: document.getElementById("paymentProvider").value,
+            yookassaShopId: document.getElementById("ykShopIdInput").value.trim(),
+            yookassaSecretKey: document.getElementById("ykSecretInput").value.trim(),
+            alfaLogin: document.getElementById("alfaLoginInput").value.trim(),
+            alfaPassword: document.getElementById("alfaPasswordInput").value.trim()
+          })
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (response.status === 401) {
+          result.textContent = "Сессия истекла. Войдите заново.";
+          result.style.color = "#ff5d73";
+          return;
+        }
+
+        if (!response.ok) {
+          result.textContent = data.error || "Не удалось сохранить настройки.";
+          result.style.color = "#ff5d73";
+          return;
+        }
+
+        result.textContent = "Настройки сохранены.";
+        result.style.color = "#39d353";
+
+        setTimeout(function() {
+          closePaymentModal();
+          loadAccount();
+        }, 1200);
+      } catch {
+        result.textContent = "Нет связи с сервером.";
+        result.style.color = "#ff5d73";
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+  document
+    .getElementById("paymentModal")
+    .addEventListener("click", function(event) {
+      if (event.target === this) {
+        closePaymentModal();
+      }
+    });
+
   async function loadAccount() {
     try {
       const response = await fetch("/api/account", {
@@ -770,6 +933,27 @@
         payout.textContent = user.payoutCard
           ? "Карта: •••• " + String(user.payoutCard).slice(-4)
           : "Карта не указана.";
+      }
+
+      // Приём платежей (реквизиты продавца)
+      const ps = data.paymentSettings || {};
+      window.__paymentSettings = ps;
+      const paymentInfo = document.getElementById("paymentDetails");
+      if (paymentInfo) {
+        const parts = [];
+        if (ps.yookassaConfigured) {
+          parts.push(
+            "ЮKassa (shopId " + ps.yookassaShopId + (ps.provider === "yookassa" ? ", основной" : "") + ")"
+          );
+        }
+        if (ps.alfaConfigured) {
+          parts.push(
+            "Альфа-Банк (" + ps.alfaLogin + (ps.provider === "alfa" ? ", основной" : "") + ")"
+          );
+        }
+        paymentInfo.textContent = parts.length
+          ? "Подключено: " + parts.join("; ") + "."
+          : "Платёжный провайдер не подключён — ваши платные ресурсы пока нельзя купить.";
       }
 
       // Покупки

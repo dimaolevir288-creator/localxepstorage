@@ -360,21 +360,48 @@ function publicProduct(product) {
 }
 
 // ---------------------------------------------------------------------------
-// YooKassa
+// Платежи продавцов
 // ---------------------------------------------------------------------------
+// Деньги идут НАПРЯМУЮ в эквайринг продавца (его ЮKassa или Альфа-Банк) — сайт
+// не принимает и не держит чужие деньги. Поэтому реквизиты приёма платежей
+// хранятся у каждого продавца свои (в его профиле), а не в настройках сайта.
+// Сайт только создаёт платёж по реквизитам продавца и проверяет его статус,
+// чтобы выдать покупателю файл.
 
-// Последний созданный платёж по пользователю: userId -> { paymentId, productId, createdAt }
+// Последний созданный платёж по пользователю:
+// userId -> { provider, paymentId, productId, sellerId, createdAt }
 const pendingPayments = new Map();
 
-function yookassaConfigured() {
-  return Boolean(config.yookassa.shopId && config.yookassa.secretKey);
+// Реквизиты приёма платежей продавца: { provider, ... } либо null.
+function sellerPaymentConfig(user) {
+  if (!user) return null;
+
+  const yk =
+    user.yk_shop_id && user.yk_secret_key
+      ? { provider: 'yookassa', shopId: user.yk_shop_id, secretKey: user.yk_secret_key }
+      : null;
+  const alfa =
+    user.alfa_login && user.alfa_password
+      ? {
+          provider: 'alfa',
+          login: user.alfa_login,
+          password: user.alfa_password,
+          gateway: config.alfa.gateway,
+        }
+      : null;
+
+  const preferred = String(user.pay_provider || '').toLowerCase();
+  if (preferred === 'yookassa' && yk) return yk;
+  if (preferred === 'alfa' && alfa) return alfa;
+
+  return yk || alfa || null;
 }
 
-async function yookassaRequest(method, resource, body, idempotenceKey) {
+function yookassaRequest(creds, method, resource, body, idempotenceKey) {
   const headers = {
     Authorization:
       'Basic ' +
-      Buffer.from(`${config.yookassa.shopId}:${config.yookassa.secretKey}`).toString('base64'),
+      Buffer.from(`${creds.shopId}:${creds.secretKey}`).toString('base64'),
     'Content-Type': 'application/json',
   };
   if (idempotenceKey) headers['Idempotence-Key'] = idempotenceKey;
@@ -386,25 +413,17 @@ async function yookassaRequest(method, resource, body, idempotenceKey) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Альфа-Банк (интернет-эквайринг, REST API)
-// ---------------------------------------------------------------------------
-
-function alfaConfigured() {
-  return Boolean(config.alfa.login && config.alfa.password);
-}
-
-// Заказы Альфы: orderId -> { orderNumber, productId, buyerId, amount, createdAt }
+// Заказы Альфы: orderId -> { orderNumber, productId, buyerId, sellerId, amount, createdAt }
 const alfaOrders = new Map();
 
-async function alfaRequest(method, params) {
+async function alfaRequest(creds, method, params) {
   const body = new URLSearchParams({
-    userName: config.alfa.login,
-    password: config.alfa.password,
+    userName: creds.login,
+    password: creds.password,
     ...params,
   });
 
-  const json = await fetchJson(`${config.alfa.gateway}/${method}.do`, {
+  const json = await fetchJson(`${creds.gateway}/${method}.do`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: body.toString(),
@@ -618,6 +637,67 @@ app.post('/api/account/payout-card', requireUser, wrap(async (req, res) => {
   res.json({ payoutCard: updated.payout_card });
 }));
 
+// --- Платёжные настройки продавца ------------------------------------------
+// Деньги покупателей идут напрямую в эквайринг продавца, поэтому каждый продавец
+// подключает СВОИ реквизиты: ЮKassa (shopId + секретный ключ) или Альфа-Банк
+// (логин и пароль REST API). Секреты никогда не возвращаются на страницу.
+
+function publicPaymentSettings(user) {
+  return {
+    provider: user.pay_provider || '',
+    yookassaShopId: user.yk_shop_id || '',
+    yookassaConfigured: Boolean(user.yk_shop_id && user.yk_secret_key),
+    alfaLogin: user.alfa_login || '',
+    alfaConfigured: Boolean(user.alfa_login && user.alfa_password),
+  };
+}
+
+app.get('/api/account/payment-settings', requireUser, wrap(async (req, res) => {
+  const user = await store.getUser(req.user.id);
+  res.json({ paymentSettings: publicPaymentSettings(user) });
+}));
+
+app.post('/api/account/payment-settings', requireUser, wrap(async (req, res) => {
+  const user = await store.getUser(req.user.id);
+  const provider = String(req.body.provider || '').toLowerCase();
+  if (provider && provider !== 'yookassa' && provider !== 'alfa') {
+    return res.status(400).json({ error: 'Неизвестный провайдер оплаты.' });
+  }
+
+  const shopId = String(req.body.yookassaShopId || '').trim();
+  const secretKey = String(req.body.yookassaSecretKey || '').trim();
+  const alfaLogin = String(req.body.alfaLogin || '').trim();
+  const alfaPassword = String(req.body.alfaPassword || '').trim();
+
+  if (shopId && !/^\d+$/.test(shopId)) {
+    return res.status(400).json({ error: 'shopId ЮKassa — это число из личного кабинета ЮKassa.' });
+  }
+
+  // Пустой shopId/логин — отключить провайдера; пустой секрет при заданном
+  // shopId — оставить прежний секрет (он не показывается на странице).
+  const nextYkShopId = shopId;
+  const nextYkSecret = shopId ? secretKey || user.yk_secret_key || '' : '';
+  const nextAlfaLogin = alfaLogin;
+  const nextAlfaPassword = alfaLogin ? alfaPassword || user.alfa_password || '' : '';
+
+  if (nextYkShopId && !nextYkSecret) {
+    return res.status(400).json({ error: 'Укажите секретный ключ ЮKassa.' });
+  }
+  if (nextAlfaLogin && !nextAlfaPassword) {
+    return res.status(400).json({ error: 'Укажите пароль API Альфа-Банка.' });
+  }
+
+  const updated = await store.setPaymentSettings(req.user.id, {
+    pay_provider: provider,
+    yk_shop_id: nextYkShopId,
+    yk_secret_key: nextYkSecret,
+    alfa_login: nextAlfaLogin,
+    alfa_password: nextAlfaPassword,
+  });
+
+  res.json({ paymentSettings: publicPaymentSettings(updated) });
+}));
+
 app.get('/api/account', requireUser, wrap(async (req, res) => {
   const user = await store.getUser(req.user.id);
   const myProducts = await store.listUserProducts(user.id);
@@ -627,6 +707,7 @@ app.get('/api/account', requireUser, wrap(async (req, res) => {
 
   res.json({
     user: publicUser(user),
+    paymentSettings: publicPaymentSettings(user),
     myProducts: myProducts.map((p) => ({
       id: p.id,
       title: p.title,
@@ -842,19 +923,21 @@ app.post('/api/products/:id/purchase', requireUser, wrap(async (req, res) => {
   if (product.seller_id === req.user.id) return res.status(400).json({ error: 'Нельзя купить собственный ресурс.' });
   if (await store.hasPurchase(product.id, req.user.id)) return res.status(409).json({ error: 'Этот ресурс уже куплен.' });
 
-  if (!yookassaConfigured() && !alfaConfigured()) {
+  // Оплата идёт напрямую продавцу — используем его собственные реквизиты.
+  const seller = await store.getUser(product.seller_id);
+  const creds = sellerPaymentConfig(seller);
+  if (!creds) {
     return res.status(503).json({
-      error: 'Платёжная система не настроена.',
+      error: 'Продавец ещё не подключил приём платежей — оплата временно недоступна.',
     });
   }
 
-  // Альфа-Банк имеет приоритет (если настроен), иначе — ЮKassa.
-  if (alfaConfigured()) {
+  if (creds.provider === 'alfa') {
     try {
       const orderNumber = `${product.id}-${Date.now().toString(36)}`;
       const amount = Math.round(Number(product.price) * 100); // в копейках
 
-      const registered = await alfaRequest('register', {
+      const registered = await alfaRequest(creds, 'register', {
         orderNumber,
         amount: String(amount),
         currency: '643',
@@ -872,6 +955,7 @@ app.post('/api/products/:id/purchase', requireUser, wrap(async (req, res) => {
         orderNumber,
         productId: product.id,
         buyerId: req.user.id,
+        sellerId: product.seller_id,
         amount: Math.round(Number(product.price)),
         createdAt: Date.now(),
       });
@@ -880,6 +964,7 @@ app.post('/api/products/:id/purchase', requireUser, wrap(async (req, res) => {
         provider: 'alfa',
         paymentId: String(registered.orderId),
         productId: product.id,
+        sellerId: product.seller_id,
         createdAt: Date.now(),
       });
 
@@ -897,6 +982,7 @@ app.post('/api/products/:id/purchase', requireUser, wrap(async (req, res) => {
 
   try {
     const payment = await yookassaRequest(
+      creds,
       'POST',
       '/payments',
       {
@@ -918,8 +1004,10 @@ app.post('/api/products/:id/purchase', requireUser, wrap(async (req, res) => {
     // Запоминаем последний платёж пользователя — страница /payment-return по нему
     // узнает, что проверять, даже если вебхук от ЮKassa ещё не пришёл.
     pendingPayments.set(req.user.id, {
+      provider: 'yookassa',
       paymentId: payment.id,
       productId: product.id,
+      sellerId: product.seller_id,
       createdAt: Date.now(),
     });
 
@@ -990,45 +1078,72 @@ app.get('/api/purchases/:productId/download', requireUser, wrap(async (req, res)
 
 // Проверяет платёж в ЮKassa и, если он успешно оплачен, выдаёт товар (ровно один раз).
 // Возвращает состояние: succeeded | pending | canceled | unknown
-async function confirmYookassaPayment(paymentId) {
-  if (!yookassaConfigured() || !paymentId) return 'unknown';
+async function confirmYookassaPayment(paymentId, sellerId) {
+  if (!paymentId) return 'unknown';
 
-  const remote = await yookassaRequest('GET', `/payments/${encodeURIComponent(paymentId)}`);
-  if (!remote || !remote.id) return 'unknown';
+  // Ключи ЮKassa — у продавца. Если продавец неизвестен (вебхук без метаданных),
+  // перебираем продавцов: у кого ключи подходят — тот и есть владелец платежа.
+  const candidates = sellerId
+    ? [await store.getUser(sellerId)].filter(Boolean)
+    : await store.listUsers();
 
-  if (remote.status === 'canceled') return 'canceled';
+  for (const seller of candidates) {
+    const creds = sellerPaymentConfig(seller);
+    if (!creds || creds.provider !== 'yookassa') continue;
 
-  if (remote.status === 'succeeded' && remote.paid === true) {
-    const metadata = remote.metadata || {};
-    const productId = metadata.product_id;
-    const buyerId = metadata.buyer_id;
-
-    if (productId && buyerId) {
-      const paidAmount = Math.round(Number(remote.amount?.value || 0));
-      const result = await store.recordDirectPayment(
-        paymentId,
-        productId,
-        buyerId,
-        paidAmount
-      );
-      if (result.error) {
-        console.error('recordDirectPayment error:', result.error);
-      }
+    let remote;
+    try {
+      remote = await yookassaRequest(creds, 'GET', `/payments/${encodeURIComponent(paymentId)}`);
+    } catch {
+      continue;
     }
-    return 'succeeded';
+    if (!remote || !remote.id) continue;
+
+    if (remote.status === 'canceled') return 'canceled';
+
+    if (remote.status === 'succeeded' && remote.paid === true) {
+      const metadata = remote.metadata || {};
+      const productId = metadata.product_id;
+      const buyerId = metadata.buyer_id;
+
+      if (productId && buyerId) {
+        const paidAmount = Math.round(Number(remote.amount?.value || 0));
+        const result = await store.recordDirectPayment(
+          paymentId,
+          productId,
+          buyerId,
+          paidAmount
+        );
+        if (result.error) {
+          console.error('recordDirectPayment error:', result.error);
+        }
+      }
+      return 'succeeded';
+    }
+
+    return 'pending';
   }
 
-  return 'pending';
+  return 'unknown';
 }
 
 // Проверяет заказ в Альфа-Банке (getOrderStatus) и, если он оплачен, выдаёт товар.
 // Возвращает состояние: succeeded | pending | canceled | unknown
 async function confirmAlfaPayment(orderId) {
-  if (!alfaConfigured() || !orderId) return 'unknown';
+  if (!orderId) return 'unknown';
+
+  const order = alfaOrders.get(String(orderId));
+  if (!order) {
+    console.warn('Alfa: заказ не найден в памяти (alfaOrders):', orderId);
+    return 'unknown';
+  }
+
+  const creds = sellerPaymentConfig(await store.getUser(order.sellerId));
+  if (!creds || creds.provider !== 'alfa') return 'unknown';
 
   let status;
   try {
-    status = await alfaRequest('getOrderStatus', { orderId: String(orderId) });
+    status = await alfaRequest(creds, 'getOrderStatus', { orderId: String(orderId) });
   } catch (err) {
     console.warn('Alfa getOrderStatus:', err.message || err);
     return 'pending';
@@ -1039,24 +1154,18 @@ async function confirmAlfaPayment(orderId) {
 
   // orderStatus: 2 — оплачен (списан), 6 — отклонён; 0/1/3/4/5 — промежуточные состояния
   if (orderStatus === 2 || paymentState === 'DEPOSITED') {
-    const order = alfaOrders.get(String(orderId));
+    // Суммы в ответе Альфы — в копейках.
+    const deposited = Number(status.paymentAmountInfo?.depositedAmount || 0);
+    const paidAmount = deposited > 0 ? Math.round(deposited / 100) : order.amount;
 
-    if (order) {
-      // Суммы в ответе Альфы — в копейках.
-      const deposited = Number(status.paymentAmountInfo?.depositedAmount || 0);
-      const paidAmount = deposited > 0 ? Math.round(deposited / 100) : order.amount;
-
-      const result = await store.recordDirectPayment(
-        `alfa:${orderId}`,
-        order.productId,
-        order.buyerId,
-        paidAmount
-      );
-      if (result.error) {
-        console.error('recordDirectPayment (Alfa) error:', result.error);
-      }
-    } else {
-      console.warn('Alfa: заказ оплачен, но не найден в памяти (alfaOrders):', orderId);
+    const result = await store.recordDirectPayment(
+      `alfa:${orderId}`,
+      order.productId,
+      order.buyerId,
+      paidAmount
+    );
+    if (result.error) {
+      console.error('recordDirectPayment (Alfa) error:', result.error);
     }
 
     return 'succeeded';
@@ -1073,10 +1182,17 @@ async function confirmAlfaPayment(orderId) {
 app.post('/api/payments/yookassa/webhook', wrap(async (req, res) => {
   const paymentId = req.body?.object?.id;
   if (!paymentId) return res.status(400).end();
-  if (!yookassaConfigured()) return res.status(503).end();
+
+  // Продавца определяем по товару из метаданных платежа — его ключи ЮKassa и нужны.
+  let sellerId;
+  const productId = req.body?.object?.metadata?.product_id;
+  if (productId) {
+    const product = await store.getProduct(productId);
+    if (product) sellerId = product.seller_id;
+  }
 
   try {
-    await confirmYookassaPayment(paymentId);
+    await confirmYookassaPayment(paymentId, sellerId);
     res.status(200).end();
   } catch (err) {
     console.error('YooKassa webhook error:', err);
@@ -1107,11 +1223,12 @@ app.post(
 // Заодно подтверждает платёж, если вебхук/коллбэк ещё не пришёл.
 async function checkPendingPayment(pending) {
   if (pending.provider === 'alfa') return confirmAlfaPayment(pending.paymentId);
-  return confirmYookassaPayment(pending.paymentId);
+  return confirmYookassaPayment(pending.paymentId, pending.sellerId);
 }
 
-function paymentProviderConfigured(pending) {
-  return pending.provider === 'alfa' ? alfaConfigured() : yookassaConfigured();
+async function paymentProviderConfigured(pending) {
+  const creds = sellerPaymentConfig(await store.getUser(pending.sellerId));
+  return Boolean(creds && creds.provider === pending.provider);
 }
 
 app.get(
@@ -1121,7 +1238,9 @@ app.get(
     const pending = pendingPayments.get(req.user.id);
     if (!pending) return res.json({ status: 'none' });
 
-    if (!paymentProviderConfigured(pending)) return res.json({ status: 'not_configured' });
+    if (!(await paymentProviderConfigured(pending))) {
+      return res.json({ status: 'not_configured' });
+    }
 
     let state = 'unknown';
     try {
@@ -1218,16 +1337,10 @@ async function main() {
     );
     if (!config.yandex.clientId) console.warn('YANDEX_ID_CLIENT_ID не задан — вход через Yandex недоступен');
     if (!config.yandex.clientSecret) console.warn('YANDEX_ID_CLIENT_SECRET не задан — вход через Yandex недоступен');
-    if (alfaConfigured()) {
-      console.log(`Оплата: Альфа-Банк (${config.alfa.gateway})`);
-    } else if (yookassaConfigured()) {
-      console.log('Оплата: ЮKassa');
-    } else {
-      console.warn(
-        'Оплата недоступна: задайте ALFA_LOGIN/ALFA_PASSWORD (Альфа-Банк) ' +
-          'или YOOKASSA_SHOP_ID/YOOKASSA_SECRET_KEY (ЮKassa)'
-      );
-    }
+    console.log(
+      'Оплата: деньги идут напрямую в эквайринг продавца — каждый продавец подключает ' +
+        'свои реквизиты (ЮKassa или Альфа-Банк) в личном кабинете'
+    );
 
     // Частая причина «вход не работает»: redirect_uri указывает на один домен,
     // а сайт открыт на другом — после входа Yandex вернёт человека на чужой адрес.

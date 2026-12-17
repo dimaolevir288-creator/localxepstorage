@@ -49,6 +49,12 @@ async function ensureUser(profile) {
     email: profile.email || '',
     avatar: profile.avatar || '',
     payout_card: '',
+    // Реквизиты приёма платежей продавца (деньги идут напрямую ему)
+    pay_provider: '',
+    yk_shop_id: '',
+    yk_secret_key: '',
+    alfa_login: '',
+    alfa_password: '',
     created_at: Date.now(),
   };
   users.set(user.id, user);
@@ -63,6 +69,22 @@ async function setPayoutCard(userId, card) {
   const user = users.get(userId);
   if (user) user.payout_card = card;
   return cloneUser(users.get(userId));
+}
+
+async function setPaymentSettings(userId, settings) {
+  const user = users.get(userId);
+  if (user) {
+    user.pay_provider = settings.pay_provider || '';
+    user.yk_shop_id = settings.yk_shop_id || '';
+    user.yk_secret_key = settings.yk_secret_key || '';
+    user.alfa_login = settings.alfa_login || '';
+    user.alfa_password = settings.alfa_password || '';
+  }
+  return cloneUser(users.get(userId));
+}
+
+async function listUsers() {
+  return [...users.values()].map(cloneUser);
 }
 
 async function setUserName(userId, name) {
@@ -327,10 +349,16 @@ async function recordDirectPayment(paymentId, productId, buyerId, paidAmount) {
     created_at: now,
   });
 
-  // Зачисляем продавцу
+  // Деньги уже пришли напрямую в эквайринг продавца — баланс сайта не трогаем,
+  // только записываем факт продажи в историю.
   if (seller) {
-    seller.balance = (seller.balance || 0) + net;
-    addTransaction(product.seller_id, 'sale', net, `Продажа «${product.title}» (ЮKassa)`, now);
+    addTransaction(
+      product.seller_id,
+      'sale',
+      net,
+      `Продажа «${product.title}» (оплата напрямую через эквайринг продавца)`,
+      now
+    );
   }
 
   // Покупка
@@ -344,7 +372,7 @@ async function recordDirectPayment(paymentId, productId, buyerId, paidAmount) {
     payment_id: paymentId,
   });
 
-  addTransaction(buyerId, 'purchase', -product.price, `Покупка «${product.title}» (ЮKassa)`, now);
+  addTransaction(buyerId, 'purchase', -product.price, `Покупка «${product.title}»`, now);
 
   return { ok: true, net };
 }
@@ -421,7 +449,9 @@ module.exports = {
   ensureUser,
   getUser,
   setPayoutCard,
+  setPaymentSettings,
   setUserName,
+  listUsers,
   listProducts,
   getProduct,
   createProduct,
