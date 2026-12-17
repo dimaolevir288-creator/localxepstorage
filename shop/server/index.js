@@ -1,0 +1,970 @@
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const https = require('node:https');
+const os = require('node:os');
+const path = require('node:path');
+const express = require('express');
+const multer = require('multer');
+
+const { pipeline } = require('node:stream/promises');
+
+const store = require('./db');
+const storage = require('./storage');
+const { scanFile } = require('./scanner');
+
+for (const envFile of [
+  path.join(__dirname, '..', 'instance', '.env'),
+  path.join(__dirname, '..', '.env'),
+]) {
+  try {
+    process.loadEnvFile(envFile);
+  } catch {
+    // файла нет — пропускаем
+  }
+}
+//https://oauth.yandex.ru/token
+
+// Секрет подписи cookie. Порядок: переменная окружения → значение из settings
+// (в памяти) → встроенный постоянный секрет. Постоянный секрет нужен, чтобы
+// cookie не сбрасывались при перезапуске контейнера.
+const DEFAULT_SESSION_SECRET =
+  'a84ee76df26c4a4492051617529918038263a854191d4e2fbb5de49f107483ff';
+
+async function loadSessionSecret() {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+
+  try {
+    const stored = await store.getSetting('session_secret');
+    if (stored) return stored;
+  } catch (err) {
+    console.warn('Не удалось прочитать session_secret из БД:', err.message || err);
+  }
+
+  return DEFAULT_SESSION_SECRET;
+}
+
+const baseUrl = (process.env.BASE_URL || 'https://localxepstorage.gikon128.workers.dev').replace(/\/$/, '');
+
+const config = {
+  port: Number(process.env.PORT || 3000),
+  baseUrl,
+  // Значение подставляется в main() после подключения к базе (см. loadSessionSecret).
+  sessionSecret: process.env.SESSION_SECRET || '',
+  yandex: {
+    clientId: process.env.YANDEX_ID_CLIENT_ID || '',
+    clientSecret: process.env.YANDEX_ID_CLIENT_SECRET || '',
+    redirectUri: process.env.YANDEX_ID_REDIRECT_URI || `${baseUrl}/`,
+  },
+
+  yookassa: {
+    shopId: process.env.YOOKASSA_SHOP_ID || '',
+    secretKey: process.env.YOOKASSA_SECRET_KEY || '',
+  },
+};
+
+const YANDEX_REDIRECT_URI = config.yandex.redirectUri || `${config.baseUrl}/auth/yandex/callback`;
+
+const SITE_NAME = 'Loca_xep Store';
+const OWNER_PAYOUT_CARD = '2200153665139144';
+const MIN_WITHDRAWAL = 100;
+const WITHDRAWAL_FEE_RATE = 0.1;
+const PRODUCT_CATEGORIES = {
+  plugin: 'Плагин',
+  mod: 'Мод',
+  resourcepack: 'Ресурспак',
+  'server-pack': 'Сборка сервера',
+};
+
+const PRODUCT_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
+const IMAGE_MIME_BY_EXT = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+};
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+
+// Временная папка для multer: на хостингах с временным диском (Layero) /tmp — в памяти.
+const tmpUploadsDir = path.join(os.tmpdir(), 'lxs-uploads');
+fs.mkdirSync(tmpUploadsDir, { recursive: true });
+
+// ---------------------------------------------------------------------------
+// Signed cookies
+// ---------------------------------------------------------------------------
+
+function sign(value) {
+  const signature = crypto
+    .createHmac('sha256', config.sessionSecret)
+    .update(value)
+    .digest('base64url');
+  return `${value}.${signature}`;
+}
+
+function unsign(signed) {
+  if (typeof signed !== 'string') return null;
+  const index = signed.lastIndexOf('.');
+  if (index === -1) return null;
+
+  const value = signed.slice(0, index);
+  const expected = sign(value);
+  const a = Buffer.from(signed);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+
+  return value;
+}
+
+// Флаг Secure определяем по реальному запросу (с учётом reverse-proxy),
+// иначе из-за несовпадения BASE_URL с фактическим протоколом браузер
+// может отбросить cookie сессии и вход будет теряться.
+function isSecureRequest(req) {
+  if (!req) return config.baseUrl.startsWith('https://');
+  const forwarded = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim();
+  if (forwarded) return forwarded === 'https';
+  return Boolean(req.secure) || config.baseUrl.startsWith('https://');
+}
+
+function setSignedCookie(res, name, data, maxAgeMs) {
+  const payload = Buffer.from(JSON.stringify(data)).toString('base64url');
+  res.cookie(name, sign(payload), {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isSecureRequest(res.req),
+    maxAge: maxAgeMs,
+    path: '/',
+  });
+}
+
+function readSignedCookie(req, name) {
+  const raw = req.cookies[name];
+  if (!raw) return null;
+  const payload = unsign(raw);
+  if (!payload) return null;
+  try {
+    return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function parseCookies(header) {
+  const result = {};
+  if (!header) return result;
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=');
+    if (index === -1) continue;
+    const key = part.slice(0, index).trim();
+    const value = part.slice(index + 1).trim();
+    try {
+      result[key] = decodeURIComponent(value);
+    } catch {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// OAuth helpers
+// ---------------------------------------------------------------------------
+
+function randomToken(bytes = 32) {
+  return crypto.randomBytes(bytes).toString('base64url');
+}
+
+function pkceChallenge(verifier) {
+  return crypto.createHash('sha256').update(verifier).digest('base64url');
+}
+
+// State для OAuth хранится не в cookie, а в самом параметре state:
+// подписанный session secret'ом токен с сроком жизни. Так вход не ломается,
+// если браузер потерял cookie или Yandex вернул на другой хост/путь.
+function signState(data) {
+  return sign(Buffer.from(JSON.stringify(data)).toString('base64url'));
+}
+
+function readState(token) {
+  if (typeof token !== 'string' || !token) return null;
+  const payload = unsign(token);
+  if (!payload) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data || typeof data.exp !== 'number' || Date.now() > data.exp) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchJson(url, options) {
+  return new Promise((resolve, reject) => {
+    const parsedUrl = new URL(url);
+    const isHttps = parsedUrl.protocol === 'https:';
+    const lib = isHttps ? https : require('node:http');
+
+    const requestOptions = {
+      hostname: parsedUrl.hostname,
+      port: parsedUrl.port || (isHttps ? 443 : 80),
+      path: parsedUrl.pathname + parsedUrl.search,
+      method: options?.method || 'GET',
+      headers: options?.headers || {},
+    };
+
+    const req = lib.request(requestOptions, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        try {
+          const json = JSON.parse(data);
+          if (!res.statusCode || res.statusCode >= 400) {
+            reject(new Error(json.error_description || json.error || `HTTP ${res.statusCode}`));
+          } else {
+            resolve(json);
+          }
+        } catch {
+          reject(new Error('Invalid JSON response'));
+        }
+      });
+    });
+
+    req.on('error', reject);
+
+    if (options?.body) {
+      const bodyStr = typeof options.body === 'string' ? options.body : String(options.body);
+      req.write(bodyStr);
+    }
+
+    req.end();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Sessions & pending Google registration
+// ---------------------------------------------------------------------------
+
+const SESSION_COOKIE = 'lxs_session';
+const STATE_COOKIE = 'lxs_oauth_state';
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Обёртка для асинхронных обработчиков: ошибки уходят в общий error-handler Express.
+function wrap(handler) {
+  return (req, res, next) => {
+    Promise.resolve(handler(req, res, next)).catch(next);
+  };
+}
+
+async function createSession(res, profile) {
+  await store.ensureUser(profile);
+  setSignedCookie(res, SESSION_COOKIE, { id: profile.id }, SESSION_TTL_MS);
+}
+
+async function currentUser(req) {
+  const session = readSignedCookie(req, SESSION_COOKIE);
+  if (!session || !session.id) return null;
+  return (await store.getUser(session.id)) || null;
+}
+
+async function requireUser(req, res, next) {
+  try {
+    const user = await currentUser(req);
+    if (!user) {
+      // Если это обычная отправка HTML-формы (без JS), показываем страницу
+      // с предложением войти, а не сырой JSON.
+      if (req.accepts(['json', 'html']) === 'html') {
+        return res.redirect('/auth-required');
+      }
+      return res.status(401).json({ error: 'Требуется вход в аккаунт' });
+    }
+    req.user = user;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+function publicUser(user) {
+  return {
+    id: user.id,
+    provider: user.provider,
+    name: user.name,
+    email: user.email,
+    avatar: user.avatar,
+    payoutCard: user.payout_card,
+  };
+}
+
+function publicProduct(product) {
+  return {
+    id: product.id,
+    title: product.title,
+    category: product.category,
+    categoryLabel: PRODUCT_CATEGORIES[product.category] || product.category,
+    price: product.price,
+    description: product.description,
+    imageUrl: product.has_image
+      ? `/api/products/${encodeURIComponent(product.id)}/image`
+      : '',
+    sellerId: product.seller_id,
+    sellerName: product.seller_name || 'Продавец',
+    sales: product.sales || 0,
+    createdAt: product.created_at,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// YooKassa
+// ---------------------------------------------------------------------------
+
+function yookassaConfigured() {
+  return Boolean(config.yookassa.shopId && config.yookassa.secretKey);
+}
+
+async function yookassaRequest(method, resource, body, idempotenceKey) {
+  const headers = {
+    Authorization:
+      'Basic ' +
+      Buffer.from(`${config.yookassa.shopId}:${config.yookassa.secretKey}`).toString('base64'),
+    'Content-Type': 'application/json',
+  };
+  if (idempotenceKey) headers['Idempotence-Key'] = idempotenceKey;
+
+  return fetchJson(`https://api.yookassa.ru/v3${resource}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// App
+// ---------------------------------------------------------------------------
+
+const app = express();
+app.disable('x-powered-by');
+
+// Webhook ЮKassa требует JSON, остальные запросы — тоже JSON/формы
+app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
+app.use((req, _res, next) => {
+  req.cookies = parseCookies(req.headers.cookie);
+  next();
+});
+app.use((req, _res, next) => {
+  console.log(`${req.method} ${req.url}`);
+  next();
+});
+
+// Закрываем служебные файлы и загруженные ресурсы от прямого доступа
+app.use((req, res, next) => {
+  let pathname;
+  try {
+    pathname = decodeURIComponent(req.path);
+  } catch {
+    pathname = req.path;
+  }
+  if (
+    /^\/(?:data|instance|server|node_modules|\.env|package(?:-lock)?\.json|webpack[^/]*\.js)(?:\/|$)/.test(
+      pathname
+    )
+  ) {
+    return res.status(404).end();
+  }
+  next();
+});
+
+// --- Yandex ID ------------------------------------------------------------
+
+function safeNext(value) {
+  const next = typeof value === 'string' ? value : '';
+  // Разрешаем только относительные пути — защита от open redirect.
+  if (!next.startsWith('/') || next.startsWith('//')) return '/';
+  return next;
+}
+
+app.get('/auth/yandex', (req, res) => {
+  if (!config.yandex.clientId) {
+    return res.status(500).send('YANDEX_ID_CLIENT_ID не настроен в .env');
+  }
+
+  const state = signState({
+    provider: 'yandex',
+    nonce: randomToken(16),
+    next: safeNext(req.query.next),
+    exp: Date.now() + 10 * 60 * 1000,
+  });
+
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id: config.yandex.clientId,
+    redirect_uri: YANDEX_REDIRECT_URI,
+    state,
+    scope: 'login:email login:info',
+  });
+
+  res.redirect(`https://oauth.yandex.ru/authorize?${params}`);
+});
+
+async function handleYandexCallback(req, res) {
+  const { code, state, error, error_description: errorDescription } = req.query;
+
+  if (error) {
+    return res.redirect(`/?auth_error=${encodeURIComponent(errorDescription || error)}`);
+  }
+
+  const saved = readState(state);
+  res.clearCookie(STATE_COOKIE, { path: '/' });
+
+  if (!saved || saved.provider !== 'yandex' || !code) {
+    console.warn(
+      'Yandex callback: неверный или просроченный state',
+      {
+        hasState: Boolean(state),
+        hasCode: Boolean(code),
+        hasLegacyCookie: Boolean(req.cookies[STATE_COOKIE]),
+      }
+    );
+    return res.redirect('/?auth_error=invalid_state');
+  }
+
+  try {
+    const token = await fetchJson('https://oauth.yandex.ru/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: String(code),
+        client_id: config.yandex.clientId,
+        client_secret: config.yandex.clientSecret,
+        redirect_uri: YANDEX_REDIRECT_URI,
+      }),
+    });
+
+    const yandexUser = await fetchJson('https://login.yandex.ru/info?format=json', {
+      headers: { Authorization: `Bearer ${token.access_token}` },
+    });
+
+    // Почта приходит в разных полях в зависимости от версии API
+    // и выданных приложению прав: email, default_email или emails[].
+    const email =
+      yandexUser.default_email ||
+      yandexUser.email ||
+      (Array.isArray(yandexUser.emails) ? yandexUser.emails[0] : '') ||
+      '';
+
+    const loginName = yandexUser.login || '';
+    const yandexId = yandexUser.user_id || yandexUser.id || loginName;
+
+    if (!yandexId) {
+      throw new Error('Yandex не вернул идентификатор пользователя');
+    }
+
+    const name =
+      yandexUser.display_name ||
+      yandexUser.real_name ||
+      yandexUser.first_name ||
+      loginName ||
+      'Yandex пользователь';
+
+    // Yandex отдаёт avatar_id, а не готовый URL картинки.
+    const avatar =
+      yandexUser.avatar_id && yandexUser.is_avatar_empty === false
+        ? `https://avatars.yandex.net/get-yapic/${yandexUser.avatar_id}/islands-200`
+        : '';
+
+    if (!email) {
+      console.warn('Yandex не вернул email для пользователя', yandexId);
+    }
+
+    await createSession(res, {
+      id: `yandex:${yandexId}`,
+      provider: 'yandex',
+      name,
+      email,
+      avatar,
+    });
+
+    res.redirect(safeNext(saved.next));
+  } catch (err) {
+    console.error('Yandex ID auth error:', err);
+    res.redirect(`/?auth_error=${encodeURIComponent(err.message || 'yandex_auth_failed')}`);
+  }
+}
+
+app.get('/auth/yandex/callback', handleYandexCallback);
+
+// Yandex ID возвращает код на корень сайта — обрабатываем здесь.
+app.get('/', (req, res, next) => {
+  if (!req.query.code && !req.query.error) return next();
+  return Promise.resolve(handleYandexCallback(req, res)).catch(next);
+});
+
+// Страница с сообщением о необходимости входа (для выкладки ресурсов и т.п.)
+app.get('/auth-required', (_req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'auth-required.html'));
+});
+
+// --- Account --------------------------------------------------------------
+
+app.get('/api/auth/me', wrap(async (req, res) => {
+  const user = await currentUser(req);
+  if (!user) return res.status(401).json({ user: null });
+  res.json({ user: publicUser(user) });
+}));
+
+app.get('/logout', (req, res) => {
+  res.clearCookie(SESSION_COOKIE, { path: '/' });
+  res.redirect('/');
+});
+
+app.post('/api/account/name', requireUser, wrap(async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  if (name.length < 2 || name.length > 50) {
+    return res.status(400).json({ error: 'Имя должно содержать от 2 до 50 символов.' });
+  }
+
+  const updated = await store.setUserName(req.user.id, name);
+  res.json({ name: updated.name, email: updated.email });
+}));
+
+app.post('/api/account/payout-card', requireUser, wrap(async (req, res) => {
+  const card = String(req.body.card || '').replace(/[\s-]/g, '');
+  if (!/^\d{16}$/.test(card)) {
+    return res.status(400).json({ error: 'Номер карты должен содержать 16 цифр.' });
+  }
+  const updated = await store.setPayoutCard(req.user.id, card);
+  res.json({ payoutCard: updated.payout_card });
+}));
+
+app.get('/api/account', requireUser, wrap(async (req, res) => {
+  const user = await store.getUser(req.user.id);
+  const myProducts = await store.listUserProducts(user.id);
+  const purchases = await store.listPurchases(user.id);
+  const transactions = await store.listTransactions(user.id);
+  const withdrawals = await store.listWithdrawals(user.id);
+
+  res.json({
+    user: publicUser(user),
+    myProducts: myProducts.map((p) => ({
+      id: p.id,
+      title: p.title,
+      category: p.category,
+      categoryLabel: PRODUCT_CATEGORIES[p.category] || p.category,
+      price: p.price,
+      sales: p.sales || 0,
+      imageUrl: p.has_image
+        ? `/api/products/${encodeURIComponent(p.id)}/image`
+        : '',
+      createdAt: p.created_at,
+    })),
+    purchases: purchases.map((p) => ({
+      id: p.id,
+      title: p.title,
+      category: p.category,
+      categoryLabel: PRODUCT_CATEGORIES[p.category] || p.category,
+      description: p.description,
+      sellerName: p.seller_name || 'Продавец',
+      paidPrice: p.paid_price,
+      purchasedAt: p.purchased_at,
+      fileName: p.file_name,
+      downloadUrl: `/api/purchases/${encodeURIComponent(p.id)}/download`,
+    })),
+    transactions,
+    withdrawals: withdrawals.map((w) => ({
+      id: w.id,
+      amount: w.amount,
+      fee: w.fee,
+      net: w.net,
+      card: w.card,
+      feeCard: w.fee_card,
+      status: w.status,
+      createdAt: w.created_at,
+    })),
+  });
+}));
+
+// --- Resources ------------------------------------------------------------
+
+const upload = multer({
+  dest: tmpUploadsDir,
+  limits: { fileSize: 50 * 1024 * 1024, files: 2 },
+});
+
+function decodeMultipartName(name) {
+  try {
+    return Buffer.from(name, 'latin1').toString('utf8');
+  } catch {
+    return name;
+  }
+}
+
+const resourceUpload = upload.fields([
+  { name: 'file', maxCount: 1 },
+  { name: 'image', maxCount: 1 },
+]);
+
+app.post('/api/resources', requireUser, resourceUpload, wrap(async (req, res) => {
+  const fileUpload = req.files?.file?.[0] || null;
+  const imageUpload = req.files?.image?.[0] || null;
+
+  const cleanup = () => {
+    for (const uploadFile of [fileUpload, imageUpload]) {
+      if (uploadFile?.path) fs.rmSync(uploadFile.path, { force: true });
+    }
+  };
+
+  const title = String(req.body.title || '').trim();
+  const category = String(req.body.category || '').trim();
+  const description = String(req.body.description || '').trim();
+  const price = Number(req.body.price);
+
+  if (!title || title.length > 120) {
+    cleanup();
+    return res.status(400).json({ error: 'Укажите название ресурса (до 120 символов).' });
+  }
+  if (!PRODUCT_CATEGORIES[category]) {
+    cleanup();
+    return res.status(400).json({ error: 'Выберите флаг: плагин, мод, ресурспак или сборка сервера.' });
+  }
+  if (!Number.isInteger(price) || price < 0 || price > 1000000) {
+    cleanup();
+    return res.status(400).json({ error: 'Цена должна быть целым числом от 0 до 1 000 000 ₽.' });
+  }
+  if (!description || description.length > 5000) {
+    cleanup();
+    return res.status(400).json({ error: 'Добавьте описание товара (до 5000 символов).' });
+  }
+  if (!fileUpload) {
+    cleanup();
+    return res.status(400).json({ error: 'Загрузите файл ресурса (.zip или .jar).' });
+  }
+
+  // Обложка ресурса (необязательна)
+  let imageExt = '';
+  if (imageUpload) {
+    imageExt = path
+      .extname(decodeMultipartName(imageUpload.originalname || ''))
+      .toLowerCase();
+
+    if (!PRODUCT_IMAGE_EXTENSIONS.has(imageExt)) {
+      cleanup();
+      return res.status(400).json({
+        error: 'Обложка должна быть изображением: .png, .jpg, .jpeg, .webp или .gif.',
+      });
+    }
+    if (imageUpload.size > MAX_IMAGE_SIZE) {
+      cleanup();
+      return res.status(400).json({ error: 'Обложка слишком большая: максимум 5 МБ.' });
+    }
+  }
+
+  const originalName = decodeMultipartName(fileUpload.originalname || 'resource.zip');
+  const scan = scanFile(fileUpload.path, originalName);
+
+  if (!scan.ok) {
+    cleanup();
+    return res.status(422).json({
+      error: 'ИИ-проверка отклонила файл: обнаружен вредоносный или подозрительный код.',
+      findings: scan.findings,
+    });
+  }
+
+  // Файл и обложка: если настроен Cloudflare R2 — кладём в бакет,
+  // иначе оставляем в базе (BYTEA). На Layero локальный диск временный,
+  // поэтому на файловой системе ничего не оставляем.
+  const fileData = fs.readFileSync(fileUpload.path);
+  const imageData = imageUpload ? fs.readFileSync(imageUpload.path) : null;
+  cleanup();
+
+  const productId = crypto.randomBytes(8).toString('hex');
+  const useR2 = storage.isConfigured();
+  let fileKey = '';
+  let imageKey = '';
+
+  if (useR2) {
+    const fileExt = path.extname(originalName).toLowerCase() || '.zip';
+    fileKey = `products/${productId}/file${fileExt}`;
+    await storage.putObject(fileKey, fileData, 'application/octet-stream');
+
+    if (imageData) {
+      imageKey = `products/${productId}/cover${imageExt}`;
+      await storage.putObject(imageKey, imageData, IMAGE_MIME_BY_EXT[imageExt] || 'image/png');
+    }
+  }
+
+  const product = await store.createProduct({
+    id: productId,
+    sellerId: req.user.id,
+    title,
+    category,
+    price,
+    description,
+    fileName: originalName,
+    fileSize: fileData.length,
+    fileKey,
+    fileData: useR2 ? null : fileData,
+    imageMime: imageExt ? IMAGE_MIME_BY_EXT[imageExt] || 'image/png' : '',
+    imageKey,
+    imageData: useR2 ? null : imageData,
+    createdAt: Date.now(),
+  });
+
+  res.status(201).json({
+    product: publicProduct(product),
+    message: 'ИИ-проверка пройдена, ресурс опубликован.',
+  });
+}));
+
+app.get('/api/products', wrap(async (_req, res) => {
+  res.json({ products: (await store.listProducts()).map(publicProduct) });
+}));
+
+app.get('/api/products/:id/image', wrap(async (req, res) => {
+  const image = await store.getProductImage(req.params.id);
+  const inBucket = Boolean(image && image.image_key && storage.isConfigured());
+  const blob = image ? image.image_data : null;
+
+  if (!image || (!inBucket && !blob)) {
+    return res.status(404).json({ error: 'Обложка не найдена.' });
+  }
+
+  res.type(image.image_mime || 'image/png');
+  res.set('Cache-Control', 'public, max-age=86400');
+
+  if (inBucket) {
+    const object = await storage.getObjectStream(image.image_key);
+    if (object.contentLength) res.set('Content-Length', String(object.contentLength));
+    await pipeline(object.stream, res);
+    return;
+  }
+
+  res.send(blob);
+}));
+
+app.get('/api/products/:id', wrap(async (req, res) => {
+  const product = await store.getProduct(req.params.id);
+  if (!product) return res.status(404).json({ error: 'Товар не найден.' });
+
+  const user = await currentUser(req);
+  res.json({
+    product: publicProduct(product),
+    owned: user ? await store.hasPurchase(product.id, user.id) : false,
+    isSeller: user ? product.seller_id === user.id : false,
+    loggedIn: Boolean(user),
+  });
+}));
+
+app.post('/api/products/:id/purchase', requireUser, wrap(async (req, res) => {
+  const product = await store.getProduct(req.params.id);
+  if (!product) return res.status(404).json({ error: 'Товар не найден.' });
+  if (product.seller_id === req.user.id) return res.status(400).json({ error: 'Нельзя купить собственный ресурс.' });
+  if (await store.hasPurchase(product.id, req.user.id)) return res.status(409).json({ error: 'Этот ресурс уже куплен.' });
+
+  if (!yookassaConfigured()) {
+    return res.status(503).json({
+      error: 'Платёжная система не настроена.',
+    });
+  }
+
+  try {
+    const payment = await yookassaRequest(
+      'POST',
+      '/payments',
+      {
+        amount: { value: `${product.price}.00`, currency: 'RUB' },
+        capture: false,
+        description: `Покупка: ${product.title}`,
+        metadata: { product_id: product.id, buyer_id: req.user.id, buyer_name: req.user.name, buyer_email: req.user.email },
+        confirmation: {
+          type: 'redirect',
+          return_url: `${config.baseUrl}/payment-return`,
+        },
+      },
+      crypto.randomUUID()
+    );
+
+    res.json({ paymentId: payment.id, confirmationUrl: payment.confirmation?.confirmation_url });
+  } catch (err) {
+    console.error('YooKassa payment error:', err);
+    res.status(502).json({ error: 'Не удалось создать платёж: ' + (err.message || 'ошибка') });
+  }
+}));
+
+// Отдаёт файл: из Cloudflare R2 (если настроен), иначе из базы.
+// Имя файла и заголовок Content-Disposition выставляются через res.attachment.
+async function sendStoredFile(res, file, downloadName) {
+  const inBucket = Boolean(file.file_key && storage.isConfigured());
+
+  if (!inBucket && !file.file_data) {
+    res.status(404).json({ error: 'Файл не найден на сервере.' });
+    return;
+  }
+
+  res.attachment(downloadName);
+
+  if (inBucket) {
+    const object = await storage.getObjectStream(file.file_key);
+    if (object.contentLength) res.set('Content-Length', String(object.contentLength));
+    await pipeline(object.stream, res);
+    return;
+  }
+
+  res.set('Content-Length', String(file.file_data.length));
+  res.send(file.file_data);
+}
+
+// Бесплатные ресурсы (цена 0) можно скачать сразу, без входа и без покупки.
+app.get('/api/products/:id/download', wrap(async (req, res) => {
+  const product = await store.getProduct(req.params.id);
+  if (!product) return res.status(404).json({ error: 'Товар не найден.' });
+
+  if (Number(product.price) > 0) {
+    return res
+      .status(403)
+      .json({ error: 'Этот ресурс платный — сначала оформите покупку.' });
+  }
+
+  const file = await store.getProductFile(product.id);
+  if (!file) {
+    return res.status(404).json({ error: 'Файл не найден на сервере.' });
+  }
+
+  await sendStoredFile(res, file, product.file_name);
+}));
+
+app.get('/api/purchases/:productId/download', requireUser, wrap(async (req, res) => {
+  const product = await store.getPurchasedProduct(req.params.productId, req.user.id);
+  if (!product) return res.status(403).json({ error: 'Ресурс не приобретён.' });
+
+  const file = await store.getProductFile(product.id);
+  if (!file) {
+    return res.status(404).json({ error: 'Файл не найден на сервере.' });
+  }
+
+  await sendStoredFile(res, file, product.file_name);
+}));
+
+// --- YooKassa Direct Payment Webhook --------------------------------------
+// Сайт не видит данные карты. Покупатель вводит карту на странице оплаты ЮKassa.
+// ЮKassa присылает webhook с результатом — сайт только проверяет и выдаёт товар.
+
+app.post('/api/payments/yookassa/webhook', wrap(async (req, res) => {
+  const paymentId = req.body?.object?.id;
+  if (!paymentId) return res.status(400).end();
+  if (!yookassaConfigured()) return res.status(503).end();
+
+  try {
+    const remote = await yookassaRequest('GET', `/payments/${encodeURIComponent(paymentId)}`);
+
+    if (remote.status === 'succeeded' && remote.pending) {
+      // Платёж успешен — зачисляем продавцу и выдаём товар
+      const metadata = remote.metadata || {};
+      const productId = metadata.product_id;
+      const buyerId = metadata.buyer_id;
+
+      if (productId && buyerId) {
+        const result = await store.recordDirectPayment(paymentId, productId, buyerId);
+        if (result.error) {
+          console.error('recordDirectPayment error:', result.error);
+        }
+      }
+    }
+
+    res.status(200).end();
+  } catch (err) {
+    console.error('YooKassa webhook error:', err);
+    res.status(500).end();
+  }
+}));
+
+// --- Withdrawals (продавец выводит заработанное) ---------------------------
+
+app.post('/api/withdrawals', requireUser, wrap(async (req, res) => {
+  const amount = Number(req.body.amount);
+  const result = await store.createWithdrawal(req.user.id, amount, OWNER_PAYOUT_CARD);
+
+  if (result.error === 'no_card') {
+    return res.status(400).json({ error: 'Сначала привяжите карту для вывода в личном кабинете.' });
+  }
+  if (result.error === 'min') {
+    return res.status(400).json({ error: `Минимальная сумма вывода — ${MIN_WITHDRAWAL} ₽.` });
+  }
+  if (result.error === 'insufficient') {
+    return res.status(400).json({ error: 'Недостаточно средств на балансе.' });
+  }
+  if (result.error) {
+    return res.status(400).json({ error: 'Не удалось создать заявку на вывод.' });
+  }
+
+  res.json({
+    ok: true,
+    message: `Заявка создана: ${result.net} ₽ будут отправлены на карту ${result.card.slice(0, 4)}…${result.card.slice(-4)}. Комиссия ${result.fee} ₽ (${WITHDRAWAL_FEE_RATE * 100}%) направлена на счёт владельца.`,
+    ...result,
+  });
+}));
+
+// --- Errors & static ------------------------------------------------------
+
+app.use('/auth', (_req, res) => {
+  res.status(404).json({ error: 'Неизвестный маршрут авторизации' });
+});
+
+app.use(express.static(path.join(__dirname, '..')));
+
+app.use((err, _req, res, _next) => {
+  if (err && err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ error: 'Файл слишком большой: максимум 50 МБ.' });
+  }
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Некорректный формат запроса.' });
+  }
+  console.error(err);
+  res.status(500).json({ error: 'Внутренняя ошибка сервера' });
+});
+
+async function main() {
+  // Слушаем порт СРАЗУ, ещё до похода за данными в сервис БД: хостинг проверяет порт
+  // в первые 30 секунд, а поиск второго сайта может занять это время.
+  config.sessionSecret = process.env.SESSION_SECRET || DEFAULT_SESSION_SECRET;
+
+  // Проверяем обязательные переменные окружения
+  if (!config.yandex.clientId || !config.yandex.clientSecret) {
+    console.error('\n❌ ОШИБКА: Не настроен вход через Yandex ID!');
+    console.error('Добавьте в .env:');
+    console.error('  YANDEX_ID_CLIENT_ID=ваш_client_id');
+    console.error('  YANDEX_ID_CLIENT_SECRET=ваш_client_secret');
+    console.error('  YANDEX_ID_REDIRECT_URI=https://localxepstore.layero.app/');
+    console.error('\nБез этого вход через Yandex работать не будет.\n');
+  }
+
+  app.listen(config.port, '0.0.0.0', () => {
+    console.log(`Server started: ${config.baseUrl} (port ${config.port})`);
+    console.log(
+      'Данные: в памяти процесса (внешняя база не используется); файлы: ' +
+        (storage.isConfigured()
+          ? `S3-хранилище (бакет ${storage.getBucket()})`
+          : 'в памяти')
+    );
+    console.log(
+      'Внимание: данные в памяти — при перезапуске/передеплое контейнера пользователи, ' +
+        'балансы и ресурсы будут сброшены'
+    );
+    if (!config.yandex.clientId) console.warn('YANDEX_ID_CLIENT_ID не задан — вход через Yandex недоступен');
+    if (!config.yandex.clientSecret) console.warn('YANDEX_ID_CLIENT_SECRET не задан — вход через Yandex недоступен');
+    if (!yookassaConfigured()) console.warn('YOOKASSA_SHOP_ID/YOOKASSA_SECRET_KEY не заданы — оплата недоступна');
+  });
+
+  // Секрет сессий: переменная окружения → settings в памяти → встроенный постоянный.
+  try {
+    config.sessionSecret = await loadSessionSecret();
+  } catch (err) {
+    console.error('Не удалось получить секрет сессий:', err.message || err);
+  }
+}
+
+main().catch((err) => {
+  console.error('Не удалось запустить сервер:', err);
+  process.exit(1);
+});

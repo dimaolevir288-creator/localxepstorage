@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Требуется вход — Local_xep Store</title>
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+
+  <style>
+    :root {
+      --bg: #0d1117;
+      --bg-light: #151b24;
+      --card: #1b2430;
+      --green: #39d353;
+      --green-light: #64ed78;
+      --text: #ffffff;
+      --muted: #9ba8b8;
+      --border: #2b394a;
+      --orange: #ffb703;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      font-family: Arial, Helvetica, sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(57, 211, 83, 0.16), transparent 34%),
+        radial-gradient(circle at 88% 18%, rgba(255, 183, 3, 0.08), transparent 28%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    .container {
+      width: min(1180px, 92%);
+      margin: 0 auto;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(13, 17, 23, 0.94);
+    }
+
+    .header-inner {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 21px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .logo-icon {
+      width: 39px;
+      height: 39px;
+      display: block;
+      border-radius: 9px;
+      flex: none;
+    }
+
+    .header-link {
+      color: var(--muted);
+      font-size: 14px;
+      transition: 0.2s ease;
+    }
+
+    .header-link:hover {
+      color: var(--green);
+    }
+
+    main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      padding: 60px 0;
+    }
+
+    .auth-card {
+      width: min(640px, 100%);
+      margin: 0 auto;
+      padding: 44px 38px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--card);
+      box-shadow: 0 20px 80px rgba(0, 0, 0, 0.35);
+      text-align: center;
+    }
+
+    .auth-icon {
+      width: 82px;
+      height: 82px;
+      display: grid;
+      place-items: center;
+      margin: 0 auto 22px;
+      border: 1px solid rgba(255, 183, 3, 0.45);
+      border-radius: 50%;
+      background: rgba(255, 183, 3, 0.1);
+      font-size: 38px;
+    }
+
+    .auth-label {
+      margin-bottom: 10px;
+      color: var(--orange);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin-bottom: 14px;
+      font-size: clamp(26px, 4vw, 36px);
+      line-height: 1.15;
+    }
+
+    .auth-text {
+      max-width: 520px;
+      margin: 0 auto 28px;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    .auth-steps {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 30px;
+      padding: 0;
+      list-style: none;
+      text-align: left;
+    }
+
+    .auth-steps li {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-light);
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .auth-steps li strong {
+      color: var(--text);
+    }
+
+    .step-number {
+      width: 26px;
+      height: 26px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      color: #071009;
+      background: var(--green);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .auth-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .btn {
+      min-height: 46px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 22px;
+      border: 0;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.2s ease;
+    }
+
+    .btn-primary {
+      color: #071009;
+      background: var(--green);
+    }
+
+    .btn-primary:hover {
+      background: var(--green-light);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: transparent;
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-light);
+    }
+
+    .auth-note {
+      margin-top: 22px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .auth-note a {
+      color: var(--green);
+      font-weight: 700;
+    }
+
+    .logged-in-box {
+      margin-bottom: 26px;
+      padding: 18px;
+      border: 1px solid rgba(57, 211, 83, 0.45);
+      border-radius: 12px;
+      background: rgba(57, 211, 83, 0.1);
+      color: var(--green);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    footer {
+      padding: 26px 0;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    @media (max-width: 600px) {
+      .auth-card {
+        padding: 30px 20px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+<header>
+  <div class="container header-inner">
+    <a href="/" class="logo">
+      <img class="logo-icon" src="icon.svg" alt="Local_xep Store" />
+      <span>Local_xep Store</span>
+    </a>
+
+    <a href="/" class="header-link">← На главную</a>
+  </div>
+</header>
+
+<main>
+  <div class="container">
+    <div class="auth-card">
+      <div class="auth-icon">🔒</div>
+
+      <p class="auth-label">Нужна регистрация</p>
+
+      <h1>Чтобы выложить ресурс, войдите в аккаунт</h1>
+
+      <p class="auth-text">
+        Публиковать плагины, моды, ресурспаки и сборки серверов могут только
+        зарегистрированные пользователи. Это нужно, чтобы ресурс был привязан
+        к вашему профилю, а деньги за продажи поступали на ваш баланс.
+      </p>
+
+      <ul class="auth-steps">
+        <li>
+          <span class="step-number">1</span>
+          <span><strong>Войдите через Yandex ID</strong> — регистрация занимает меньше минуты.</span>
+        </li>
+        <li>
+          <span class="step-number">2</span>
+          <span><strong>Заполните форму</strong> — название, категория, цена и описание ресурса.</span>
+        </li>
+        <li>
+          <span class="step-number">3</span>
+          <span><strong>Загрузите файл</strong> — .zip или .jar до 50 МБ, он автоматически проверяется.</span>
+        </li>
+      </ul>
+
+      <div class="logged-in-box" id="loggedInBox" hidden></div>
+
+      <div class="auth-actions">
+        <a href="/auth/yandex?next=%2F%23sell" class="btn btn-primary">
+          Войти через Yandex и выложить ресурс
+        </a>
+
+        <a href="/" class="btn btn-secondary">
+          Вернуться на главную
+        </a>
+      </div>
+
+      <p class="auth-note">
+        Уже вошли в аккаунт?
+        <a href="/#sell">Перейти к форме публикации</a>
+      </p>
+    </div>
+  </div>
+</main>
+
+<footer>
+  © 2026 Local_xep Store. Магазин ресурсов для Minecraft.
+</footer>
+
+<script>
+  (async function init() {
+    try {
+      const response = await fetch("/api/auth/me");
+      if (!response.ok) return;
+
+      const { user } = await response.json();
+      if (!user) return;
+
+      const box = document.getElementById("loggedInBox");
+      box.textContent =
+        "Вы уже вошли как " + (user.name || "Пользователь") +
+        ". Можно сразу переходить к форме публикации.";
+      box.hidden = false;
+    } catch {
+      // сервер недоступен — оставляем гостевой вид
+    }
+  })();
+</script>
+</body>
+</html>

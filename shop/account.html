@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Личный кабинет — Local_xep Store</title>
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+
+  <style>
+    :root {
+      --bg: #0d1117;
+      --bg-light: #151b24;
+      --card: #1b2430;
+      --card-hover: #253244;
+      --green: #39d353;
+      --green-light: #64ed78;
+      --text: #ffffff;
+      --muted: #9ba8b8;
+      --border: #2b394a;
+      --orange: #ffb703;
+      --red: #ff5d73;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      font-family: Arial, Helvetica, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    .container {
+      width: min(1180px, 92%);
+      margin: 0 auto;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(13, 17, 23, 0.94);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-inner {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 21px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .logo-icon {
+      width: 39px;
+      height: 39px;
+      display: block;
+      border-radius: 9px;
+      flex: none;
+    }
+
+    .header-link {
+      color: var(--muted);
+      font-size: 14px;
+      transition: 0.2s ease;
+    }
+
+    .header-link:hover {
+      color: var(--green);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .user-actions {
+      gap: 12px;
+    }
+
+    .user-avatar {
+      width: 39px;
+      height: 39px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      background: var(--bg-light);
+    }
+
+    .user-info {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.2;
+    }
+
+    .user-info strong {
+      font-size: 14px;
+      max-width: 160px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .user-info span {
+      color: var(--muted);
+      font-size: 12px;
+      max-width: 160px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    main {
+      flex: 1;
+      padding: 46px 0 70px;
+    }
+
+    .account-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+
+    .account-label {
+      color: var(--green);
+      font-weight: 700;
+    }
+
+    .account-header h1 {
+      margin-top: 5px;
+      font-size: 38px;
+    }
+
+    .account-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+    }
+
+    .account-card {
+      min-height: 180px;
+      display: flex;
+      align-items: flex-start;
+      flex-direction: column;
+      gap: 15px;
+      padding: 24px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--card);
+    }
+
+    .account-card span,
+    .muted {
+      color: var(--muted);
+    }
+
+    .balance-card strong {
+      font-size: 38px;
+    }
+
+    .btn {
+      min-height: 43px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 17px;
+      border: 0;
+      border-radius: 8px;
+      color: white;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.2s ease;
+    }
+
+    .btn-primary {
+      color: #071009;
+      background: var(--green);
+    }
+
+    .btn-primary:hover {
+      background: var(--green-light);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      border: 1px solid var(--border);
+      background: transparent;
+    }
+
+    .btn-secondary:hover {
+      background: var(--card);
+    }
+
+    .commission-info {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border: 1px solid rgba(57, 211, 83, 0.3);
+      border-radius: 8px;
+      background: rgba(57, 211, 83, 0.05);
+      color: var(--green);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .my-products {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .my-product {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg-light);
+      transition: 0.2s ease;
+    }
+
+    .my-product:hover {
+      border-color: var(--green);
+      background: var(--card);
+    }
+
+    .my-product-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .my-product-info strong {
+      font-size: 15px;
+    }
+
+    .my-product-info span {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .my-product-price {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--green);
+    }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(0, 0, 0, 0.75);
+    }
+
+    .modal.active {
+      display: flex;
+    }
+
+    .modal-content {
+      width: min(440px, 100%);
+      padding: 26px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--card);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 15px;
+      margin-bottom: 20px;
+    }
+
+    .modal-close {
+      border: 0;
+      color: var(--muted);
+      background: transparent;
+      font-size: 25px;
+      cursor: pointer;
+    }
+
+    .modal-content label {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 15px;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .modal-content input {
+      width: 100%;
+      padding: 13px;
+      outline: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: white;
+      background: var(--bg-light);
+    }
+
+    .modal-content input:focus {
+      border-color: var(--green);
+    }
+
+    footer {
+      padding: 26px 0;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    @media (max-width: 900px) {
+      nav {
+        display: none;
+      }
+
+      .account-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+<header>
+  <div class="container header-inner">
+    <a href="/" class="logo">
+      <img class="logo-icon" src="icon.svg" alt="Local_xep Store" />
+      <span>Local_xep Store</span>
+    </a>
+
+    <a href="/" class="header-link">← В каталог</a>
+
+    <div class="header-actions" id="guestActions">
+      <a href="/auth/yandex" class="btn btn-primary">
+        Войти через Yandex
+      </a>
+    </div>
+
+    <div class="header-actions user-actions" id="userActions" hidden>
+      <img class="user-avatar" id="userAvatar" alt="" />
+
+      <div class="user-info">
+        <strong id="userName"></strong>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="container">
+    <div class="account-header">
+      <div>
+        <p class="account-label">Личный кабинет</p>
+        <h1>Мой профиль</h1>
+        <p class="muted" id="accountUser"></p>
+      </div>
+
+      <div style="display: flex; gap: 10px;">
+        <a href="/" class="btn btn-secondary">
+          В каталог
+        </a>
+        <a href="/logout" class="btn btn-secondary">
+          Выйти
+        </a>
+      </div>
+    </div>
+
+    <div class="account-grid">
+      <div class="account-card">
+        <h3>Изменить имя</h3>
+
+        <button class="btn btn-primary" onclick="openNameModal()">
+          Сменить имя
+        </button>
+      </div>
+
+      <div class="account-card">
+        <h3>Реквизиты для вывода</h3>
+
+        <p class="muted" id="payoutDetails">
+          Карта не указана.
+        </p>
+
+        <button class="btn btn-secondary" onclick="openPayoutModal()">
+          Настроить карту
+        </button>
+      </div>
+
+      <div class="account-card">
+        <h3>Мои ресурсы</h3>
+
+        <p class="muted" id="myProductsEmpty">
+          Вы ещё не опубликовали ни одного ресурса.
+        </p>
+
+        <ul class="my-products" id="myProductsList" hidden></ul>
+
+        <a href="/" class="btn btn-primary">
+          Добавить ресурс
+        </a>
+      </div>
+
+      <div class="account-card">
+        <h3>Мои покупки</h3>
+
+        <p class="muted" id="purchasesEmpty">
+          Покупок пока нет.
+        </p>
+
+        <ul class="my-products" id="purchasesList" hidden></ul>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  © 2026 Local_xep Store. Магазин ресурсов для Minecraft.
+</footer>
+
+<div id="nameModal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2>Сменить имя</h2>
+
+      <button
+        class="modal-close"
+        onclick="closeNameModal()"
+        aria-label="Закрыть"
+      >
+        ×
+      </button>
+    </div>
+
+    <form id="nameForm">
+      <label>
+        Новое имя
+
+        <input
+          type="text"
+          id="nameInput"
+          name="name"
+          placeholder="Введите новое имя"
+          maxlength="50"
+          required
+        />
+      </label>
+
+      <p
+        id="nameResult"
+        class="muted"
+        style="margin-bottom: 16px;"
+      ></p>
+
+      <button class="btn btn-primary" type="submit">
+        Сохранить имя
+      </button>
+    </form>
+  </div>
+</div>
+
+<div id="payoutModal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2>Реквизиты для вывода</h2>
+
+      <button
+        class="modal-close"
+        onclick="closePayoutModal()"
+        aria-label="Закрыть"
+      >
+        ×
+      </button>
+    </div>
+
+    <form id="payoutForm">
+      <label>
+        Номер карты для вывода
+
+        <input
+          type="text"
+          id="payoutCardInput"
+          name="card"
+          placeholder="0000 0000 0000 0000"
+          maxlength="19"
+          required
+        />
+      </label>
+
+      <p style="margin-bottom: 16px; color: var(--green); font-size: 13px; font-weight: 600;">
+        Оплата проходит напрямую на номер карты продавца, после успешной оплаты товар можно скачать.
+      </p>
+
+      <p
+        id="payoutResult"
+        class="muted"
+        style="margin-bottom: 16px;"
+      ></p>
+
+      <button class="btn btn-primary" type="submit">
+        Сохранить карту
+      </button>
+    </form>
+  </div>
+</div>
+
+<script>
+  function showAuthError(message) {
+    alert(message);
+  }
+
+  async function initAuthState() {
+    try {
+      const response = await fetch("/api/auth/me", {
+        credentials: "same-origin"
+      });
+      if (!response.ok) {
+        window.location.href = "/";
+        return;
+      }
+
+      const { user } = await response.json();
+      if (!user) {
+        window.location.href = "/";
+        return;
+      }
+
+      document.getElementById("guestActions").hidden = true;
+      document.getElementById("userActions").hidden = false;
+      document.getElementById("userName").textContent = user.name || "Пользователь";
+
+      const avatar = document.getElementById("userAvatar");
+      if (user.avatar) {
+        avatar.src = user.avatar;
+        avatar.hidden = false;
+      } else {
+        avatar.src = "img/default-avatar.png";
+        avatar.hidden = false;
+      }
+
+      document.getElementById("accountUser").textContent =
+        (user.name || "Пользователь") +
+        (user.email ? " · " + user.email : "");
+    } catch {
+      window.location.href = "/";
+    }
+  }
+
+  initAuthState();
+
+  // Модальное окно смены имени
+  function openNameModal() {
+    document.getElementById("nameModal").classList.add("active");
+  }
+
+  function closeNameModal() {
+    document.getElementById("nameModal").classList.remove("active");
+  }
+
+  document
+    .getElementById("nameForm")
+    .addEventListener("submit", async function(event) {
+      event.preventDefault();
+
+      const nameInput = document.getElementById("nameInput");
+      const result = document.getElementById("nameResult");
+      const submitBtn = this.querySelector('button[type="submit"]');
+
+      const name = nameInput.value.trim();
+
+      if (name.length < 2) {
+        result.textContent = "Имя должно содержать минимум 2 символа.";
+        result.style.color = "#ff5d73";
+        return;
+      }
+
+      submitBtn.disabled = true;
+      result.textContent = "Сохраняю...";
+      result.style.color = "#9ba8b8";
+
+      try {
+        const response = await fetch("/api/account/name", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ name: name })
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (response.status === 401) {
+          result.textContent = "Сессия истекла. Войдите заново.";
+          result.style.color = "#ff5d73";
+          return;
+        }
+
+        if (!response.ok) {
+          result.textContent = data.error || "Не удалось сохранить имя.";
+          result.style.color = "#ff5d73";
+          return;
+        }
+
+        result.textContent = "Имя сохранено: " + name;
+        result.style.color = "#39d353";
+
+        setTimeout(function() {
+          closeNameModal();
+          document.getElementById("userName").textContent = name;
+          document.getElementById("accountUser").textContent =
+            name + (data.email ? " · " + data.email : "");
+        }, 1500);
+      } catch {
+        result.textContent = "Нет связи с сервером.";
+        result.style.color = "#ff5d73";
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+  document
+    .getElementById("nameModal")
+    .addEventListener("click", function(event) {
+      if (event.target === this) {
+        closeNameModal();
+      }
+    });
+
+  // Модальное окно для ввода карты
+  function openPayoutModal() {
+    document.getElementById("payoutModal").classList.add("active");
+  }
+
+  function closePayoutModal() {
+    document.getElementById("payoutModal").classList.remove("active");
+  }
+
+  document
+    .getElementById("payoutCardInput")
+    .addEventListener("input", function() {
+      let value = this.value.replace(/\D/g, "");
+      value = value.replace(/(.{4})/g, "$1 ").trim();
+      this.value = value;
+    });
+
+  document
+    .getElementById("payoutForm")
+    .addEventListener("submit", async function(event) {
+      event.preventDefault();
+
+      const cardInput = document.getElementById("payoutCardInput");
+      const result = document.getElementById("payoutResult");
+      const submitBtn = this.querySelector('button[type="submit"]');
+
+      const card = cardInput.value.replace(/\s/g, "");
+
+      if (!/^\d{16}$/.test(card)) {
+        result.textContent = "Номер карты должен содержать 16 цифр.";
+        result.style.color = "#ff5d73";
+        return;
+      }
+
+      submitBtn.disabled = true;
+      result.textContent = "Сохраняю...";
+      result.style.color = "#9ba8b8";
+
+      try {
+        const response = await fetch("/api/account/payout-card", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ card: card })
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (response.status === 401) {
+          result.textContent = "Сессия истекла. Войдите заново.";
+          result.style.color = "#ff5d73";
+          return;
+        }
+
+        if (!response.ok) {
+          result.textContent = data.error || "Не удалось сохранить карту.";
+          result.style.color = "#ff5d73";
+          return;
+        }
+
+        result.textContent = "Карта сохранена: •••• " + card.slice(-4);
+        result.style.color = "#39d353";
+
+        setTimeout(function() {
+          closePayoutModal();
+          loadAccount();
+        }, 1500);
+      } catch {
+        result.textContent = "Нет связи с сервером.";
+        result.style.color = "#ff5d73";
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+  document
+    .getElementById("payoutModal")
+    .addEventListener("click", function(event) {
+      if (event.target === this) {
+        closePayoutModal();
+      }
+    });
+
+  async function loadAccount() {
+    try {
+      const response = await fetch("/api/account", {
+        credentials: "same-origin"
+      });
+      if (!response.ok) return;
+
+      const data = await response.json();
+      const user = data.user || {};
+
+      const payout = document.getElementById("payoutDetails");
+      if (payout) {
+        payout.textContent = user.payoutCard
+          ? "Карта: •••• " + String(user.payoutCard).slice(-4)
+          : "Карта не указана.";
+      }
+
+      // Покупки
+      const purchasesList = document.getElementById("purchasesList");
+      const purchasesEmpty = document.getElementById("purchasesEmpty");
+
+      if (purchasesList && purchasesEmpty) {
+        purchasesList.textContent = "";
+        const purchases = Array.isArray(data.purchases) ? data.purchases : [];
+
+        if (!purchases.length) {
+          purchasesList.hidden = true;
+          purchasesEmpty.hidden = false;
+        } else {
+          purchasesEmpty.hidden = true;
+          purchasesList.hidden = false;
+
+          purchases.forEach(function (purchase) {
+            const item = document.createElement("a");
+            item.className = "my-product";
+            item.href = "product.html?id=" + encodeURIComponent(purchase.id);
+
+            const info = document.createElement("div");
+            info.className = "my-product-info";
+
+            const title = document.createElement("strong");
+            title.textContent = purchase.title || "Без названия";
+
+            const meta = document.createElement("span");
+            meta.textContent =
+              (purchase.categoryLabel || purchase.category || "Ресурс") +
+              " · " + formatPrice(purchase.paidPrice);
+
+            info.append(title, meta);
+
+            const downloadBtn = document.createElement("span");
+            downloadBtn.className = "my-product-price";
+
+            if (purchase.downloadUrl) {
+              downloadBtn.innerHTML = '<a href="' + purchase.downloadUrl + '" class="btn btn-primary" download>Скачать</a>';
+            } else {
+              downloadBtn.textContent = "Ожидание оплаты...";
+            }
+
+            item.append(info, downloadBtn);
+            purchasesList.append(item);
+          });
+
+          purchasesList.hidden = false;
+          purchasesEmpty.hidden = true;
+        }
+      }
+
+      // Мои ресурсы
+      const list = document.getElementById("myProductsList");
+      const emptyNote = document.getElementById("myProductsEmpty");
+      if (!list || !emptyNote) return;
+
+      const products = Array.isArray(data.myProducts) ? data.myProducts : [];
+
+      list.textContent = "";
+
+      if (!products.length) {
+        list.hidden = true;
+        emptyNote.hidden = false;
+        return;
+      }
+
+      products.forEach(function (product) {
+        const item = document.createElement("a");
+        item.className = "my-product";
+        item.href = "product.html?id=" + encodeURIComponent(product.id);
+
+        const info = document.createElement("div");
+        info.className = "my-product-info";
+
+        const title = document.createElement("strong");
+        title.textContent = product.title || "Без названия";
+
+        const meta = document.createElement("span");
+        meta.textContent =
+          (product.categoryLabel || product.category || "Ресурс") +
+          " · продаж: " +
+          (product.sales || 0);
+
+        info.append(title, meta);
+
+        const price = document.createElement("span");
+        price.className = "my-product-price";
+        price.textContent = formatPrice(product.price);
+
+        item.append(info, price);
+        list.append(item);
+      });
+
+      list.hidden = false;
+      emptyNote.hidden = true;
+    } catch {
+      // сервер недоступен — оставляем заглушки
+    }
+  }
+
+  function formatRub(amount) {
+    return (Number(amount) || 0).toLocaleString("ru-RU") + " ₽";
+  }
+
+  function formatPrice(price) {
+    const value = Number(price) || 0;
+    return value > 0 ? formatRub(value) : "Бесплатно";
+  }
+
+  loadAccount();
+</script>
+</body>
+</html>

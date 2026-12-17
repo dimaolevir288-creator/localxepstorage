@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Ресурс — Local_xep Store</title>
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+
+  <style>
+    :root {
+      --bg: #0d1117;
+      --bg-light: #151b24;
+      --card: #1b2430;
+      --card-hover: #253244;
+      --green: #39d353;
+      --green-light: #64ed78;
+      --text: #ffffff;
+      --muted: #9ba8b8;
+      --border: #2b394a;
+      --orange: #ffb703;
+      --red: #ff5d73;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      font-family: Arial, Helvetica, sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(57, 211, 83, 0.14), transparent 34%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    .container {
+      width: min(1180px, 92%);
+      margin: 0 auto;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(13, 17, 23, 0.94);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-inner {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 21px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .logo-icon {
+      width: 39px;
+      height: 39px;
+      display: block;
+      border-radius: 9px;
+      flex: none;
+    }
+
+    .header-link {
+      color: var(--muted);
+      font-size: 14px;
+      transition: 0.2s ease;
+    }
+
+    .header-link:hover {
+      color: var(--green);
+    }
+
+    main {
+      flex: 1;
+      padding: 46px 0 70px;
+    }
+
+    .back-link {
+      display: inline-block;
+      margin-bottom: 22px;
+      color: var(--muted);
+      font-size: 14px;
+      transition: 0.2s ease;
+    }
+
+    .back-link:hover {
+      color: var(--green);
+    }
+
+    .product-layout {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 28px;
+      align-items: start;
+    }
+
+    .product-cover {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--bg-light);
+    }
+
+    .product-cover-placeholder {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: linear-gradient(145deg, rgba(57, 211, 83, 0.12), transparent 52%), var(--card);
+      font-size: 64px;
+    }
+
+    .product-info {
+      padding: 28px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--card);
+    }
+
+    .product-category {
+      display: inline-block;
+      margin-bottom: 14px;
+      padding: 5px 12px;
+      border: 1px solid rgba(57, 211, 83, 0.45);
+      border-radius: 999px;
+      color: var(--green);
+      background: rgba(57, 211, 83, 0.1);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    h1 {
+      margin-bottom: 12px;
+      font-size: clamp(26px, 4vw, 36px);
+      line-height: 1.15;
+    }
+
+    .product-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 22px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .product-price {
+      margin-bottom: 20px;
+      color: var(--green);
+      font-size: 32px;
+      font-weight: 800;
+    }
+
+    .product-description {
+      margin-bottom: 24px;
+      color: var(--muted);
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+    }
+
+    .btn {
+      min-height: 46px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 22px;
+      border: 0;
+      border-radius: 8px;
+      color: white;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.2s ease;
+    }
+
+    .btn-primary {
+      color: #071009;
+      background: var(--green);
+    }
+
+    .btn-primary:hover {
+      background: var(--green-light);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      border: 1px solid var(--border);
+      background: transparent;
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-light);
+    }
+
+    .btn[disabled] {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .product-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .product-status {
+      margin-bottom: 18px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .product-status.error {
+      color: var(--red);
+      border-color: rgba(255, 93, 115, 0.5);
+      background: rgba(255, 93, 115, 0.1);
+    }
+
+    .product-status.success {
+      color: var(--green);
+      border-color: rgba(57, 211, 83, 0.5);
+      background: rgba(57, 211, 83, 0.1);
+    }
+
+    .product-status.info {
+      color: var(--muted);
+      background: var(--bg-light);
+    }
+
+    .payment-loading {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border: 1px solid rgba(255, 183, 3, 0.5);
+      border-radius: 10px;
+      background: rgba(255, 183, 3, 0.1);
+      color: var(--orange);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .commission-note {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border: 1px solid rgba(57, 211, 83, 0.3);
+      border-radius: 8px;
+      background: rgba(57, 211, 83, 0.05);
+      color: var(--green);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .loading {
+      padding: 60px 20px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    footer {
+      padding: 26px 0;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    @media (max-width: 900px) {
+      .product-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+<header>
+  <div class="container header-inner">
+    <a href="/" class="logo">
+      <img class="logo-icon" src="icon.svg" alt="Local_xep Store" />
+      <span>Local_xep Store</span>
+    </a>
+
+    <a href="/#catalog" class="header-link">← В каталог</a>
+  </div>
+</header>
+
+<main>
+  <div class="container">
+    <a href="/#catalog" class="back-link">← Вернуться в каталог</a>
+
+    <p class="loading" id="loading">Загружаем ресурс...</p>
+
+    <div class="product-layout" id="productLayout" hidden>
+      <div>
+        <img class="product-cover" id="productCover" alt="" hidden />
+        <div class="product-cover-placeholder" id="productCoverPlaceholder">🧱</div>
+      </div>
+
+      <div class="product-info">
+        <span class="product-category" id="productCategory"></span>
+
+        <h1 id="productTitle"></h1>
+
+        <div class="product-meta">
+          <span id="productSeller"></span>
+          <span id="productSales"></span>
+        </div>
+
+        <div class="product-price" id="productPrice"></div>
+
+        <p class="product-description" id="productDescription"></p>
+
+        <p class="product-status" id="productStatus" hidden></p>
+
+        <div class="product-actions" id="productActions"></div>
+
+        <p class="payment-loading" id="paymentLoading" hidden>⏳ Перенаправляем на страницу оплаты...</p>
+
+        <p id="commissionNote" class="commission-note" hidden></p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  © 2026 Local_xep Store. Магазин ресурсов для Minecraft.
+</footer>
+
+<script>
+  const productId = new URLSearchParams(location.search).get("id") || "";
+
+  const elements = {
+    loading: document.getElementById("loading"),
+    layout: document.getElementById("productLayout"),
+    cover: document.getElementById("productCover"),
+    coverPlaceholder: document.getElementById("productCoverPlaceholder"),
+    category: document.getElementById("productCategory"),
+    title: document.getElementById("productTitle"),
+    seller: document.getElementById("productSeller"),
+    sales: document.getElementById("productSales"),
+    price: document.getElementById("productPrice"),
+    description: document.getElementById("productDescription"),
+    status: document.getElementById("productStatus"),
+    actions: document.getElementById("productActions"),
+    paymentLoading: document.getElementById("paymentLoading"),
+    commissionNote: document.getElementById("commissionNote")
+  };
+
+  function formatRub(amount) {
+    return (Number(amount) || 0).toLocaleString("ru-RU") + " ₽";
+  }
+
+  function formatPrice(price) {
+    const value = Number(price) || 0;
+    return value > 0 ? formatRub(value) : "Бесплатно";
+  }
+
+  function setStatus(text, type) {
+    elements.status.textContent = text;
+    elements.status.className = "product-status " + (type || "info");
+    elements.status.hidden = !text;
+  }
+
+  function makeButton(text, className, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn " + className;
+    button.textContent = text;
+    if (onClick) button.addEventListener("click", onClick);
+    return button;
+  }
+
+  function makeLink(text, className, href) {
+    const link = document.createElement("a");
+    link.className = "btn " + className;
+    link.href = href;
+    link.textContent = text;
+    return link;
+  }
+
+  let currentData = null;
+
+  async function loadProduct() {
+    if (!productId) {
+      elements.loading.textContent = "Ресурс не указан. Вернитесь в каталог.";
+      return;
+    }
+
+    try {
+      const response = await fetch("/api/products/" + encodeURIComponent(productId), {
+        credentials: "same-origin"
+      });
+
+      if (!response.ok) {
+        elements.loading.textContent = "Ресурс не найден или был удалён.";
+        return;
+      }
+
+      const data = await response.json();
+      currentData = data;
+      renderProduct(data);
+    } catch {
+      elements.loading.textContent = "Нет связи с сервером. Попробуйте обновить страницу.";
+    }
+  }
+
+  function renderProduct(data) {
+    const product = data.product;
+
+    document.title = (product.title || "Ресурс") + " — Local_xep Store";
+
+    elements.loading.hidden = true;
+    elements.layout.hidden = false;
+
+    if (product.imageUrl) {
+      elements.cover.src = product.imageUrl;
+      elements.cover.alt = product.title || "Обложка ресурса";
+      elements.cover.hidden = false;
+      elements.coverPlaceholder.hidden = true;
+    } else {
+      elements.cover.hidden = true;
+      elements.coverPlaceholder.hidden = false;
+    }
+
+    elements.category.textContent = product.categoryLabel || product.category || "Ресурс";
+    elements.title.textContent = product.title || "Без названия";
+    elements.seller.textContent = "Автор: " + (product.sellerName || "Продавец");
+    elements.sales.textContent = "Продаж: " + (product.sales || 0);
+    elements.price.textContent = formatPrice(product.price);
+    elements.description.textContent = product.description || "Описание не заполнено.";
+
+    renderActions(data);
+  }
+
+  function renderActions(data) {
+    const product = data.product;
+
+    elements.actions.textContent = "";
+    elements.paymentLoading.hidden = true;
+    elements.commissionNote.hidden = true;
+
+    if (data.owned) {
+      setStatus("Этот ресурс уже есть в вашем каталоге покупок.", "success");
+      elements.actions.append(
+        makeLink(
+          "Скачать файл",
+          "btn-primary",
+          "/api/purchases/" + encodeURIComponent(product.id) + "/download"
+        ),
+        makeLink("Вернуться в каталог", "btn-secondary", "/#catalog")
+      );
+    } else if (data.isSeller) {
+      setStatus("Это ваш ресурс — купить собственный нельзя.", "info");
+      elements.actions.append(
+        makeLink("Перейти в личный кабинет", "btn-secondary", "/#account")
+      );
+    } else if ((Number(product.price) || 0) === 0) {
+      setStatus("Ресурс бесплатный — файл можно скачать сразу.", "success");
+
+      const downloadLink = makeLink(
+        "Скачать файл",
+        "btn-primary",
+        "/api/products/" + encodeURIComponent(product.id) + "/download"
+      );
+      downloadLink.setAttribute("download", "");
+
+      elements.actions.append(downloadLink);
+    } else if (!data.loggedIn) {
+      setStatus("Чтобы купить ресурс, войдите в аккаунт через Yandex ID.", "info");
+
+      const next = location.pathname + location.search;
+      elements.actions.append(
+        makeLink(
+          "Войти через Yandex",
+          "btn-primary",
+          "/auth/yandex?next=" + encodeURIComponent(next)
+        )
+      );
+    } else {
+      const price = Number(product.price) || 0;
+      const label = price > 0 ? "Купить за " + formatRub(price) : "Получить бесплатно";
+
+      const buyButton = makeButton(label, "btn-primary", function () {
+        purchase(product.id, buyButton);
+      });
+
+      elements.actions.append(buyButton);
+      elements.commissionNote.textContent = "Оплата проходит напрямую на номер карты продавца, после успешной оплаты товар можно скачать.";
+      elements.commissionNote.hidden = false;
+    }
+  }
+
+  async function purchase(id, button) {
+    button.disabled = true;
+    elements.paymentLoading.hidden = false;
+
+    try {
+      const response = await fetch(
+        "/api/products/" + encodeURIComponent(id) + "/purchase",
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: "{}"
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (response.status === 401) {
+        const next = location.pathname + location.search;
+        window.location.href = "/auth/yandex?next=" + encodeURIComponent(next);
+        return;
+      }
+
+      if (!response.ok) {
+        setStatus(data.error || "Не удалось оформить покупку.", "error");
+        button.disabled = false;
+        elements.paymentLoading.hidden = true;
+        elements.commissionNote.hidden = true;
+        return;
+      }
+
+      // Перенаправляем на страницу оплаты ЮKassa
+      if (data.confirmationUrl) {
+        setStatus("Перенаправляем на страницу безопасной оплаты...", "info");
+        window.location.href = data.confirmationUrl;
+      } else {
+        setStatus("Ошибка: нет ссылки на оплату. Попробуйте позже.", "error");
+        button.disabled = false;
+        elements.paymentLoading.hidden = true;
+        elements.commissionNote.hidden = true;
+      }
+    } catch {
+      setStatus("Нет связи с сервером. Попробуйте ещё раз.", "error");
+      button.disabled = false;
+      elements.paymentLoading.hidden = true;
+      elements.commissionNote.hidden = true;
+    }
+  }
+
+  loadProduct();
+</script>
+</body>
+</html>
