@@ -34,6 +34,49 @@ try {
 }
 
 const loadedEnvFiles = [];
+const secretKeys = [];
+
+// Любой файл из /etc/secrets (Render Secret Files) может быть либо env-файлом
+// (строки KEY=VALUE), либо «секретом-значением» с именем переменной в качестве
+// имени файла (например, файл DATABASE_URL с одной строкой-ссылкой).
+function loadSecretDir() {
+  let entries = [];
+  try {
+    entries = fs.readdirSync('/etc/secrets');
+  } catch {
+    return;
+  }
+
+  for (const name of entries) {
+    const file = path.join('/etc/secrets', name);
+    try {
+      const stat = fs.statSync(file);
+      if (!stat.isFile()) continue;
+
+      if (name.includes('env')) {
+        process.loadEnvFile(file);
+        loadedEnvFiles.push(file);
+        continue;
+      }
+
+      const raw = fs.readFileSync(file, 'utf8').trim();
+      if (!raw) continue;
+
+      if (raw.includes('=')) {
+        process.loadEnvFile(file);
+        loadedEnvFiles.push(file);
+        continue;
+      }
+
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && !process.env[name]) {
+        process.env[name] = raw;
+        secretKeys.push(name);
+      }
+    } catch {
+      // не читается — пропускаем
+    }
+  }
+}
 
 for (const envFile of envCandidates) {
   try {
@@ -44,11 +87,21 @@ for (const envFile of envCandidates) {
   }
 }
 
+loadSecretDir();
+
 if (loadedEnvFiles.length) {
   console.log('Файлы окружения загружены:', loadedEnvFiles.join(', '));
 } else {
-  console.log('Файлы .env не найдены (проверял: ' + envCandidates.join(', ') + '). Используются только переменные окружения.');
+  console.log(
+    'Файлы .env не найдены (проверял: ' +
+      envCandidates.join(', ') +
+      '). Используются только переменные окружения.'
+  );
 }
+if (secretKeys.length) {
+  console.log('Секреты-значения загружены:', secretKeys.join(', '));
+}
+console.log('DATABASE_URL: ' + (process.env.DATABASE_URL ? 'задан' : 'не задан'));
 //https://oauth.yandex.ru/token
 
 // Секрет подписи cookie. Порядок: переменная окружения → значение из settings
