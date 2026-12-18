@@ -446,11 +446,11 @@
         </button>
 
         <p class="muted" id="manualDetails" style="margin-top: 12px;">
-          Реквизиты для перевода не указаны.
+          Номер для перевода по СБП не указан.
         </p>
 
         <button class="btn btn-secondary" onclick="openManualDetailsModal()">
-          Реквизиты для перевода (карта / СБП)
+          Номер для перевода по СБП
         </button>
       </div>
 
@@ -652,7 +652,7 @@
 <div id="manualDetailsModal" class="modal">
   <div class="modal-content">
     <div class="modal-header">
-      <h2>Реквизиты для перевода</h2>
+      <h2>Номер для перевода по СБП</h2>
 
       <button
         class="modal-close"
@@ -665,20 +665,10 @@
 
     <form id="manualDetailsForm">
       <p class="muted" style="margin-bottom: 16px;">
-        Покупатель увидит эти реквизиты на странице вашего товара и переведёт
-        деньги напрямую вам. После перевода он приложит квитанцию — вы подтверждаете
-        оплату в разделе «Заявки на оплату».
+        Покупатель увидит номер для перевода по СБП на странице вашего товара и
+        переведёт деньги напрямую вам. После перевода он приложит квитанцию — вы
+        подтверждаете оплату в разделе «Заявки на оплату».
       </p>
-
-      <label>
-        Номер карты (16 цифр)
-        <input
-          type="text"
-          id="manualCardInput"
-          placeholder="2200 0000 0000 0000"
-          autocomplete="off"
-        />
-      </label>
 
       <label>
         Телефон для СБП
@@ -986,11 +976,9 @@
       }
     });
 
-  // Реквизиты для перевода (карта / СБП-телефон)
+  // Номер для перевода по СБП
   function openManualDetailsModal() {
-    const card = document.getElementById("manualCardInput");
     const phone = document.getElementById("manualPhoneInput");
-    if (card) card.value = window.__manualCard || "";
     if (phone) phone.value = window.__manualPhone || "";
     document.getElementById("manualDetailsModal").classList.add("active");
   }
@@ -1004,21 +992,14 @@
     .addEventListener("submit", async function (event) {
       event.preventDefault();
 
-      const cardInput = document.getElementById("manualCardInput");
       const phoneInput = document.getElementById("manualPhoneInput");
       const result = document.getElementById("manualDetailsResult");
       const submitBtn = this.querySelector('button[type="submit"]');
 
-      const card = cardInput.value.replace(/[\s-]/g, "").trim();
       const phone = phoneInput.value.trim();
 
-      if (!card && !phone) {
-        result.textContent = "Укажите номер карты или телефон для СБП.";
-        result.style.color = "#ff5d73";
-        return;
-      }
-      if (card && !/^\d{16}$/.test(card)) {
-        result.textContent = "Номер карты должен содержать 16 цифр.";
+      if (!phone) {
+        result.textContent = "Укажите телефон для перевода по СБП.";
         result.style.color = "#ff5d73";
         return;
       }
@@ -1032,7 +1013,7 @@
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "same-origin",
-          body: JSON.stringify({ card: card, phone: phone })
+          body: JSON.stringify({ phone: phone })
         });
 
         const data = await response.json().catch(() => ({}));
@@ -1049,9 +1030,8 @@
           return;
         }
 
-        window.__manualCard = data.payoutCard || "";
         window.__manualPhone = data.payoutPhone || "";
-        renderManualDetails(window.__manualCard, window.__manualPhone);
+        renderManualDetails(window.__manualPhone);
 
         result.textContent = "Реквизиты сохранены.";
         result.style.color = "#39d353";
@@ -1075,17 +1055,13 @@
       }
     });
 
-  function renderManualDetails(card, phone) {
+  function renderManualDetails(phone) {
     const el = document.getElementById("manualDetails");
     if (!el) return;
 
-    const parts = [];
-    if (card) parts.push("Карта: " + card);
-    if (phone) parts.push("СБП: +" + phone);
-
-    el.textContent = parts.length
-      ? "Реквизиты для перевода: " + parts.join("; ")
-      : "Реквизиты для перевода не указаны.";
+    el.textContent = phone
+      ? "Телефон для перевода по СБП: +" + phone
+      : "Номер для перевода по СБП не указан.";
   }
 
   // Заявки на оплату переводом (входящие: продавец подтверждает оплату)
@@ -1233,10 +1209,9 @@
           : "Карта не указана.";
       }
 
-      // Реквизиты для перевода (карта / СБП-телефон)
-      window.__manualCard = user.payoutCard || "";
+      // Номер для перевода по СБП
       window.__manualPhone = user.payoutPhone || "";
-      renderManualDetails(window.__manualCard, window.__manualPhone);
+      renderManualDetails(window.__manualPhone);
 
       // Приём платежей (реквизиты продавца)
       const ps = data.paymentSettings || {};

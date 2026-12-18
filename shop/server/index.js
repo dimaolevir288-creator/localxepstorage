@@ -718,29 +718,22 @@ app.post('/api/account/payout-card', requireUser, wrap(async (req, res) => {
   res.json({ payoutCard: updated.payout_card });
 }));
 
-// Реквизиты для ручной оплаты: карта и/или телефон для СБП. Покупатель увидит
-// их на странице товара и будет переводить деньги напрямую продавцу.
+// Реквизиты для ручной оплаты: телефон для СБП. Покупатель увидит его
+// на странице товара и будет переводить деньги напрямую продавцу.
 app.post('/api/account/payout-details', requireUser, wrap(async (req, res) => {
-  const card = String(req.body.card || '').replace(/[\s-]/g, '');
   const phoneDigits = normalizePhone(req.body.phone);
 
-  if (card && !/^\d{16}$/.test(card)) {
-    return res.status(400).json({ error: 'Номер карты должен содержать 16 цифр.' });
-  }
-  if (phoneDigits && !/^7\d{10}$/.test(phoneDigits)) {
+  if (!phoneDigits || !/^7\d{10}$/.test(phoneDigits)) {
     return res
       .status(400)
       .json({ error: 'Телефон для СБП должен быть российским номером (10–11 цифр).' });
   }
-  if (!card && !phoneDigits) {
-    return res.status(400).json({ error: 'Укажите номер карты или телефон для СБП.' });
-  }
 
   const updated = await store.setPayoutDetails(req.user.id, {
-    card,
+    card: '',
     phone: phoneDigits,
   });
-  res.json({ payoutCard: updated.payout_card, payoutPhone: updated.payout_phone });
+  res.json({ payoutPhone: updated.payout_phone });
 }));
 
 // --- Платёжные настройки продавца ------------------------------------------
@@ -1016,7 +1009,6 @@ app.get('/api/products/:id', wrap(async (req, res) => {
 
   const user = await currentUser(req);
   const seller = await store.getUser(product.seller_id);
-  const manualCard = seller ? String(seller.payout_card || '') : '';
   const manualPhone = seller ? String(seller.payout_phone || '') : '';
   const creds = sellerPaymentConfig(seller);
 
@@ -1028,10 +1020,7 @@ app.get('/api/products/:id', wrap(async (req, res) => {
     onlinePayment: Boolean(creds),
     onlineProvider: creds ? creds.provider : '',
     manual: {
-      available: Boolean(
-        manualCard.replace(/\D/g, '') || manualPhone.replace(/\D/g, '')
-      ),
-      card: manualCard,
+      available: Boolean(manualPhone.replace(/\D/g, '')),
       phone: manualPhone,
       request: user ? await store.findPendingManualPayment(product.id, user.id) : null,
     },
@@ -1411,9 +1400,9 @@ app.post('/api/withdrawals', requireUser, wrap(async (req, res) => {
 }));
 
 // --- Ручная оплата: перевод по реквизитам продавца + скриншот и квитанция ---
-// Деньги идут напрямую продавцу (на его карту или СБП-телефон). Покупатель
-// прикладывает скриншот оплаты и квитанцию (оба обязательны), вводит сумму и
-// реквизиты получателя — сервер сверяет их с реквизитами продавца и ценой.
+// Деньги идут напрямую продавцу (на его телефон для СБП). Покупатель
+// прикладывает квитанцию (обязательно) и скриншот оплаты (по желанию), вводит сумму и
+// телефон получателя — сервер сверяет их с телефоном продавца и ценой.
 // Затем продавец подтверждает оплату в кабинете, и товар открывается.
 
 const manualUpload = multer({
@@ -1431,13 +1420,10 @@ function normalizePhone(value) {
   return digits;
 }
 
-// Совпадают ли введённые покупателем реквизиты получателя с реквизитами продавца
+// Совпадают ли введённые покупателем реквизиты получателя (телефон СБП) с реквизитами продавца
 function recipientMatches(typed, seller) {
   const typedDigits = normalizeDigits(typed);
   if (!typedDigits || !seller) return false;
-
-  const card = normalizeDigits(seller.payout_card);
-  if (card && typedDigits === card) return true;
 
   const phone = normalizePhone(seller.payout_phone);
   if (phone) {
@@ -1475,10 +1461,9 @@ app.post(
     }
 
     const seller = await store.getUser(product.seller_id);
-    const sellerCard = normalizeDigits(seller && seller.payout_card);
     const sellerPhone = normalizePhone(seller && seller.payout_phone);
-    if (!sellerCard && !sellerPhone) {
-      return res.status(503).json({ error: 'Продавец не указал реквизиты для оплаты.' });
+    if (!sellerPhone) {
+      return res.status(503).json({ error: 'Продавец не указал телефон для оплаты через СБП.' });
     }
 
     const screenshot = req.files && req.files.screenshot && req.files.screenshot[0];
@@ -1514,7 +1499,7 @@ app.post(
       return res.status(400).json({
         code: 'recipient_mismatch',
         error:
-          'Реквизиты получателя не совпадают с реквизитами продавца. Укажите точно тот номер карты или телефон, который показан выше.',
+          'Телефон получателя не совпадает с телефоном продавца для СБП. Укажите точно тот номер, который показан выше.',
       });
     }
 
@@ -1537,7 +1522,7 @@ app.post(
       buyerEmail: req.user.email,
       price: Number(product.price),
       recipientTyped,
-      recipientExpected: sellerCard || sellerPhone,
+      recipientExpected: sellerPhone,
       amountTyped: Math.round(amountTyped * 100) / 100,
       screenshot: screenshot ? screenshot.buffer : null,
       screenshotMime: screenshot ? screenshot.mimetype : '',

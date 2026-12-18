@@ -572,7 +572,7 @@
         elements.commissionNote.hidden = false;
       }
 
-      // Вариант 2: перевод по СБП (или на карту) с подтверждением скриншотом.
+      // Вариант 2: перевод по СБП с подтверждением скриншотом.
       if (manual.available && !manual.request) {
         renderManualForm(data);
       } else if (!data.onlinePayment && !manual.request) {
@@ -594,7 +594,7 @@
     const intro = document.createElement("p");
     intro.className = "muted";
     intro.textContent =
-      "Оплата переводом через СБП (или на карту) напрямую продавцу. Переведите " +
+      "Оплата переводом через СБП напрямую продавцу. Переведите " +
       formatRub(price) +
       " по реквизитам ниже, затем приложите квитанцию об оплате (скриншот — по желанию) — продавец проверит заявку и откроет доступ к файлу.";
     form.append(intro);
@@ -604,14 +604,9 @@
       "padding:12px;border:1px solid rgba(255,255,255,.12);border-radius:12px;display:grid;gap:6px;font-size:14px;";
 
     const detailsTitle = document.createElement("strong");
-    detailsTitle.textContent = "Реквизиты получателя (перевод через СБП или на карту)";
+    detailsTitle.textContent = "Реквизиты получателя (перевод через СБП)";
     details.append(detailsTitle);
 
-    if (manual.card) {
-      const cardLine = document.createElement("div");
-      cardLine.textContent = "Карта: " + manual.card;
-      details.append(cardLine);
-    }
     if (manual.phone) {
       const phoneLine = document.createElement("div");
       phoneLine.textContent = "СБП (телефон): +" + manual.phone;
@@ -624,12 +619,12 @@
     form.append(details);
 
     const recipientLabel = document.createElement("label");
-    recipientLabel.textContent = "Реквизиты получателя, на которые вы перевели";
+    recipientLabel.textContent = "Телефон получателя (СБП), на который вы перевели";
     const recipientInput = document.createElement("input");
     recipientInput.type = "text";
     recipientInput.name = "recipient";
     recipientInput.required = true;
-    recipientInput.placeholder = manual.card || manual.phone || "";
+    recipientInput.placeholder = manual.phone || "";
     recipientLabel.append(recipientInput);
     form.append(recipientLabel);
 
