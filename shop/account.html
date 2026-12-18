@@ -281,6 +281,17 @@
       background: var(--card);
     }
 
+    .admin-owner-note {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 3px 10px;
+      border-radius: 8px;
+      background: rgba(229, 72, 77, 0.16);
+      color: #ff6b70;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
     .my-product-link {
       flex: 1;
       min-width: 0;
@@ -429,6 +440,7 @@
         <p class="account-label">Личный кабинет</p>
         <h1>Мой профиль</h1>
         <p class="muted" id="accountUser"></p>
+        <p class="admin-owner-note" id="adminOwnerNote" hidden>Вы — Владелец сайта</p>
       </div>
 
       <div style="display: flex; gap: 10px;">
@@ -705,8 +717,10 @@
 
       document.getElementById("accountUser").textContent =
         (user.name || "Пользователь") +
-        (user.email ? " · " + user.email : "") +
-        (user.isAdmin ? " · Владелец сайта" : "");
+        (user.email ? " · " + user.email : "");
+
+      const ownerNote = document.getElementById("adminOwnerNote");
+      if (ownerNote) ownerNote.hidden = !user.isAdmin;
     } catch {
       window.location.href = "/";
     }
