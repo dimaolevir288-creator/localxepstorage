@@ -202,12 +202,22 @@
       seller.textContent = "Автор: " + (product.sellerName || "Продавец");
 
       if (product.sellerVerified) {
+        const badge = document.createElement("span");
+        badge.className = "verified-badge";
+        badge.title = "Продавец подключил приём платежей через ЮKassa или Альфа-Банк";
+        badge.style.cssText =
+          "display:inline-flex;align-items:center;gap:4px;margin-left:6px;font-size:11px;color:#4da3ff;white-space:nowrap;vertical-align:middle;";
+
         const check = document.createElement("span");
         check.textContent = "✓";
-        check.title = "Проверенный продавец";
         check.style.cssText =
-          "display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:6px;border-radius:50%;background:#2f8fff;color:#fff;font-size:11px;font-weight:700;vertical-align:middle;";
-        seller.append(check);
+          "display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;background:#2f8fff;color:#fff;font-size:10px;font-weight:700;flex:none;";
+
+        const label = document.createElement("span");
+        label.textContent = "Проверенный продавец";
+
+        badge.append(check, label);
+        seller.append(badge);
       }
 
       if (product.sellerAdmin) {
