@@ -581,6 +581,9 @@ app.get('/auth/yandex', (req, res) => {
     redirect_uri: YANDEX_REDIRECT_URI,
     state,
     scope: 'login:email login:info',
+    // force_confirm=yes — Яндекс каждый раз показывает запрос подтверждения
+    // и выбор аккаунта, а не входит автоматически в тот же самый.
+    force_confirm: 'yes',
   });
 
   res.redirect(`https://oauth.yandex.ru/authorize?${params}`);
