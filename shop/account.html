@@ -423,18 +423,6 @@
       </div>
 
       <div class="account-card">
-        <h3>Реквизиты для вывода</h3>
-
-        <p class="muted" id="payoutDetails">
-          Карта не указана.
-        </p>
-
-        <button class="btn btn-secondary" onclick="openPayoutModal()">
-          Настроить карту
-        </button>
-      </div>
-
-      <div class="account-card">
         <h3>Приём платежей</h3>
 
         <p class="muted" id="paymentDetails">
@@ -531,51 +519,6 @@
 
       <button class="btn btn-primary" type="submit">
         Сохранить имя
-      </button>
-    </form>
-  </div>
-</div>
-
-<div id="payoutModal" class="modal">
-  <div class="modal-content">
-    <div class="modal-header">
-      <h2>Реквизиты для вывода</h2>
-
-      <button
-        class="modal-close"
-        onclick="closePayoutModal()"
-        aria-label="Закрыть"
-      >
-        ×
-      </button>
-    </div>
-
-    <form id="payoutForm">
-      <label>
-        Номер карты для вывода
-
-        <input
-          type="text"
-          id="payoutCardInput"
-          name="card"
-          placeholder="0000 0000 0000 0000"
-          maxlength="19"
-          required
-        />
-      </label>
-
-      <p style="margin-bottom: 16px; color: var(--green); font-size: 13px; font-weight: 600;">
-        Оплата проходит напрямую на номер карты продавца, после успешной оплаты товар можно скачать.
-      </p>
-
-      <p
-        id="payoutResult"
-        class="muted"
-        style="margin-bottom: 16px;"
-      ></p>
-
-      <button class="btn btn-primary" type="submit">
-        Сохранить карту
       </button>
     </form>
   </div>
@@ -807,89 +750,6 @@
     .addEventListener("click", function(event) {
       if (event.target === this) {
         closeNameModal();
-      }
-    });
-
-  // Модальное окно для ввода карты
-  function openPayoutModal() {
-    document.getElementById("payoutModal").classList.add("active");
-  }
-
-  function closePayoutModal() {
-    document.getElementById("payoutModal").classList.remove("active");
-  }
-
-  document
-    .getElementById("payoutCardInput")
-    .addEventListener("input", function() {
-      let value = this.value.replace(/\D/g, "");
-      value = value.replace(/(.{4})/g, "$1 ").trim();
-      this.value = value;
-    });
-
-  document
-    .getElementById("payoutForm")
-    .addEventListener("submit", async function(event) {
-      event.preventDefault();
-
-      const cardInput = document.getElementById("payoutCardInput");
-      const result = document.getElementById("payoutResult");
-      const submitBtn = this.querySelector('button[type="submit"]');
-
-      const card = cardInput.value.replace(/\s/g, "");
-
-      if (!/^\d{16}$/.test(card)) {
-        result.textContent = "Номер карты должен содержать 16 цифр.";
-        result.style.color = "#ff5d73";
-        return;
-      }
-
-      submitBtn.disabled = true;
-      result.textContent = "Сохраняю...";
-      result.style.color = "#9ba8b8";
-
-      try {
-        const response = await fetch("/api/account/payout-card", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "same-origin",
-          body: JSON.stringify({ card: card })
-        });
-
-        const data = await response.json().catch(() => ({}));
-
-        if (response.status === 401) {
-          result.textContent = "Сессия истекла. Войдите заново.";
-          result.style.color = "#ff5d73";
-          return;
-        }
-
-        if (!response.ok) {
-          result.textContent = data.error || "Не удалось сохранить карту.";
-          result.style.color = "#ff5d73";
-          return;
-        }
-
-        result.textContent = "Карта сохранена: •••• " + card.slice(-4);
-        result.style.color = "#39d353";
-
-        setTimeout(function() {
-          closePayoutModal();
-          loadAccount();
-        }, 1500);
-      } catch {
-        result.textContent = "Нет связи с сервером.";
-        result.style.color = "#ff5d73";
-      } finally {
-        submitBtn.disabled = false;
-      }
-    });
-
-  document
-    .getElementById("payoutModal")
-    .addEventListener("click", function(event) {
-      if (event.target === this) {
-        closePayoutModal();
       }
     });
 
@@ -1201,13 +1061,6 @@
 
       const data = await response.json();
       const user = data.user || {};
-
-      const payout = document.getElementById("payoutDetails");
-      if (payout) {
-        payout.textContent = user.payoutCard
-          ? "Карта: •••• " + String(user.payoutCard).slice(-4)
-          : "Карта не указана.";
-      }
 
       // Номер для перевода по СБП
       window.__manualPhone = user.payoutPhone || "";

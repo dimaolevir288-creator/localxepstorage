@@ -297,17 +297,9 @@ async function getUser(id) {
   return cloneUser(users.get(id));
 }
 
-async function setPayoutCard(userId, card) {
-  const user = users.get(userId);
-  if (user) user.payout_card = card;
-  scheduleSave();
-  return cloneUser(users.get(userId));
-}
-
 async function setPayoutDetails(userId, details) {
   const user = users.get(userId);
   if (user) {
-    if (typeof details.card === 'string') user.payout_card = details.card;
     if (typeof details.phone === 'string') user.payout_phone = details.phone;
   }
   scheduleSave();
@@ -887,7 +879,6 @@ module.exports = {
   setSetting,
   ensureUser,
   getUser,
-  setPayoutCard,
   setPayoutDetails,
   setPaymentSettings,
   setUserName,

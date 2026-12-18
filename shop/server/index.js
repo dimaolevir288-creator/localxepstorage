@@ -413,7 +413,6 @@ function publicUser(user) {
     name: user.name,
     email: user.email,
     avatar: user.avatar,
-    payoutCard: user.payout_card,
     payoutPhone: user.payout_phone || '',
     verifiedSeller: Boolean(
       (user.yk_shop_id && user.yk_secret_key) || (user.alfa_login && user.alfa_password)
@@ -709,14 +708,7 @@ app.post('/api/account/name', requireUser, wrap(async (req, res) => {
   res.json({ name: updated.name, email: updated.email });
 }));
 
-app.post('/api/account/payout-card', requireUser, wrap(async (req, res) => {
-  const card = String(req.body.card || '').replace(/[\s-]/g, '');
-  if (!/^\d{16}$/.test(card)) {
-    return res.status(400).json({ error: 'Номер карты должен содержать 16 цифр.' });
-  }
-  const updated = await store.setPayoutCard(req.user.id, card);
-  res.json({ payoutCard: updated.payout_card });
-}));
+
 
 // Реквизиты для ручной оплаты: телефон для СБП. Покупатель увидит его
 // на странице товара и будет переводить деньги напрямую продавцу.
@@ -1380,7 +1372,7 @@ app.post('/api/withdrawals', requireUser, wrap(async (req, res) => {
   const result = await store.createWithdrawal(req.user.id, amount, OWNER_PAYOUT_CARD);
 
   if (result.error === 'no_card') {
-    return res.status(400).json({ error: 'Сначала привяжите карту для вывода в личном кабинете.' });
+    return res.status(400).json({ error: 'Вывод средств недоступен: деньги поступают напрямую на реквизиты продавца.' });
   }
   if (result.error === 'min') {
     return res.status(400).json({ error: `Минимальная сумма вывода — ${MIN_WITHDRAWAL} ₽.` });
