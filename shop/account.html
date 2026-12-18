@@ -444,6 +444,24 @@
         <button class="btn btn-secondary" onclick="openPaymentModal()">
           Настроить оплату
         </button>
+
+        <p class="muted" id="manualDetails" style="margin-top: 12px;">
+          Реквизиты для перевода не указаны.
+        </p>
+
+        <button class="btn btn-secondary" onclick="openManualDetailsModal()">
+          Реквизиты для перевода (карта / СБП)
+        </button>
+      </div>
+
+      <div class="account-card">
+        <h3>Заявки на оплату</h3>
+
+        <p class="muted" id="manualRequestsEmpty">
+          Заявок на подтверждение оплаты нет.
+        </p>
+
+        <ul class="my-products" id="manualRequestsList" hidden></ul>
       </div>
 
       <div class="account-card">
@@ -626,6 +644,56 @@
 
       <button class="btn btn-primary" type="submit">
         Сохранить
+      </button>
+    </form>
+  </div>
+</div>
+
+<div id="manualDetailsModal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2>Реквизиты для перевода</h2>
+
+      <button
+        class="modal-close"
+        onclick="closeManualDetailsModal()"
+        aria-label="Закрыть"
+      >
+        ×
+      </button>
+    </div>
+
+    <form id="manualDetailsForm">
+      <p class="muted" style="margin-bottom: 16px;">
+        Покупатель увидит эти реквизиты на странице вашего товара и переведёт
+        деньги напрямую вам. После перевода он приложит квитанцию — вы подтверждаете
+        оплату в разделе «Заявки на оплату».
+      </p>
+
+      <label>
+        Номер карты (16 цифр)
+        <input
+          type="text"
+          id="manualCardInput"
+          placeholder="2200 0000 0000 0000"
+          autocomplete="off"
+        />
+      </label>
+
+      <label>
+        Телефон для СБП
+        <input
+          type="text"
+          id="manualPhoneInput"
+          placeholder="+7 999 000-00-00"
+          autocomplete="off"
+        />
+      </label>
+
+      <p id="manualDetailsResult" class="muted" style="margin-bottom: 16px;"></p>
+
+      <button class="btn btn-primary" type="submit">
+        Сохранить реквизиты
       </button>
     </form>
   </div>
@@ -918,6 +986,236 @@
       }
     });
 
+  // Реквизиты для перевода (карта / СБП-телефон)
+  function openManualDetailsModal() {
+    const card = document.getElementById("manualCardInput");
+    const phone = document.getElementById("manualPhoneInput");
+    if (card) card.value = window.__manualCard || "";
+    if (phone) phone.value = window.__manualPhone || "";
+    document.getElementById("manualDetailsModal").classList.add("active");
+  }
+
+  function closeManualDetailsModal() {
+    document.getElementById("manualDetailsModal").classList.remove("active");
+  }
+
+  document
+    .getElementById("manualDetailsForm")
+    .addEventListener("submit", async function (event) {
+      event.preventDefault();
+
+      const cardInput = document.getElementById("manualCardInput");
+      const phoneInput = document.getElementById("manualPhoneInput");
+      const result = document.getElementById("manualDetailsResult");
+      const submitBtn = this.querySelector('button[type="submit"]');
+
+      const card = cardInput.value.replace(/[\s-]/g, "").trim();
+      const phone = phoneInput.value.trim();
+
+      if (!card && !phone) {
+        result.textContent = "Укажите номер карты или телефон для СБП.";
+        result.style.color = "#ff5d73";
+        return;
+      }
+      if (card && !/^\d{16}$/.test(card)) {
+        result.textContent = "Номер карты должен содержать 16 цифр.";
+        result.style.color = "#ff5d73";
+        return;
+      }
+
+      submitBtn.disabled = true;
+      result.textContent = "Сохраняю...";
+      result.style.color = "#9ba8b8";
+
+      try {
+        const response = await fetch("/api/account/payout-details", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ card: card, phone: phone })
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (response.status === 401) {
+          result.textContent = "Сессия истекла. Войдите заново.";
+          result.style.color = "#ff5d73";
+          return;
+        }
+
+        if (!response.ok) {
+          result.textContent = data.error || "Не удалось сохранить реквизиты.";
+          result.style.color = "#ff5d73";
+          return;
+        }
+
+        window.__manualCard = data.payoutCard || "";
+        window.__manualPhone = data.payoutPhone || "";
+        renderManualDetails(window.__manualCard, window.__manualPhone);
+
+        result.textContent = "Реквизиты сохранены.";
+        result.style.color = "#39d353";
+
+        setTimeout(function () {
+          closeManualDetailsModal();
+        }, 1200);
+      } catch {
+        result.textContent = "Нет связи с сервером.";
+        result.style.color = "#ff5d73";
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+  document
+    .getElementById("manualDetailsModal")
+    .addEventListener("click", function (event) {
+      if (event.target === this) {
+        closeManualDetailsModal();
+      }
+    });
+
+  function renderManualDetails(card, phone) {
+    const el = document.getElementById("manualDetails");
+    if (!el) return;
+
+    const parts = [];
+    if (card) parts.push("Карта: " + card);
+    if (phone) parts.push("СБП: +" + phone);
+
+    el.textContent = parts.length
+      ? "Реквизиты для перевода: " + parts.join("; ")
+      : "Реквизиты для перевода не указаны.";
+  }
+
+  // Заявки на оплату переводом (входящие: продавец подтверждает оплату)
+  async function loadManualRequests() {
+    const list = document.getElementById("manualRequestsList");
+    const empty = document.getElementById("manualRequestsEmpty");
+    if (!list || !empty) return;
+
+    try {
+      const response = await fetch("/api/manual-payments", { credentials: "same-origin" });
+      if (!response.ok) return;
+
+      const data = await response.json();
+      const incoming = Array.isArray(data.incoming) ? data.incoming : [];
+
+      list.textContent = "";
+
+      if (!incoming.length) {
+        list.hidden = true;
+        empty.hidden = false;
+        return;
+      }
+
+      incoming.forEach(function (request) {
+        const item = document.createElement("li");
+        item.className = "my-product";
+        item.style.flexWrap = "wrap";
+
+        const info = document.createElement("div");
+        info.className = "my-product-info";
+
+        const title = document.createElement("strong");
+        title.textContent = (request.product_title || "Ресурс") + " — " + formatPrice(request.price);
+
+        const meta = document.createElement("span");
+        meta.textContent =
+          "Покупатель: " +
+          (request.buyer_name || request.buyer_email || "—") +
+          " · статус: " +
+          (request.status === "pending" ? "ждёт проверки" : request.status === "confirmed" ? "подтверждена" : "отклонена");
+
+        info.append(title, meta);
+
+        const files = document.createElement("div");
+        files.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;";
+
+        if (request.has_receipt) {
+          const receiptLink = document.createElement("a");
+          receiptLink.href = "/api/manual-payments/" + encodeURIComponent(request.id) + "/file/receipt";
+          receiptLink.target = "_blank";
+          receiptLink.rel = "noopener";
+          receiptLink.className = "btn btn-secondary";
+          receiptLink.textContent = "Квитанция";
+          files.append(receiptLink);
+        }
+
+        if (request.has_screenshot) {
+          const shotLink = document.createElement("a");
+          shotLink.href = "/api/manual-payments/" + encodeURIComponent(request.id) + "/file/screenshot";
+          shotLink.target = "_blank";
+          shotLink.rel = "noopener";
+          shotLink.className = "btn btn-secondary";
+          shotLink.textContent = "Скриншот";
+          files.append(shotLink);
+        }
+
+        info.append(files);
+        item.append(info);
+
+        if (request.status === "pending") {
+          const actions = document.createElement("div");
+          actions.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
+
+          const confirmBtn = document.createElement("button");
+          confirmBtn.className = "btn btn-primary";
+          confirmBtn.textContent = "Подтвердить оплату";
+          confirmBtn.addEventListener("click", function () {
+            decideManualRequest(request.id, "confirm", confirmBtn);
+          });
+
+          const rejectBtn = document.createElement("button");
+          rejectBtn.className = "btn btn-secondary";
+          rejectBtn.textContent = "Отклонить";
+          rejectBtn.addEventListener("click", function () {
+            decideManualRequest(request.id, "reject", rejectBtn);
+          });
+
+          actions.append(confirmBtn, rejectBtn);
+          item.append(actions);
+        }
+
+        list.append(item);
+      });
+
+      list.hidden = false;
+      empty.hidden = true;
+    } catch {
+      // сервер недоступен — оставляем заглушку
+    }
+  }
+
+  async function decideManualRequest(id, action, button) {
+    button.disabled = true;
+
+    try {
+      const response = await fetch(
+        "/api/manual-payments/" + encodeURIComponent(id) + "/" + action,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(action === "reject" ? { reason: "Оплата не подтверждена" } : {})
+        }
+      );
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        alert(data.error || "Не удалось обработать заявку.");
+        button.disabled = false;
+        return;
+      }
+
+      loadManualRequests();
+      loadAccount();
+    } catch {
+      alert("Нет связи с сервером.");
+      button.disabled = false;
+    }
+  }
+
   async function loadAccount() {
     try {
       const response = await fetch("/api/account", {
@@ -934,6 +1232,11 @@
           ? "Карта: •••• " + String(user.payoutCard).slice(-4)
           : "Карта не указана.";
       }
+
+      // Реквизиты для перевода (карта / СБП-телефон)
+      window.__manualCard = user.payoutCard || "";
+      window.__manualPhone = user.payoutPhone || "";
+      renderManualDetails(window.__manualCard, window.__manualPhone);
 
       // Приём платежей (реквизиты продавца)
       const ps = data.paymentSettings || {};
@@ -1066,6 +1369,7 @@
   }
 
   loadAccount();
+  loadManualRequests();
 </script>
 </body>
 </html>

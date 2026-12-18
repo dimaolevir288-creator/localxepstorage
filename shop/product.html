@@ -468,6 +468,25 @@
     elements.category.textContent = product.categoryLabel || product.category || "Ресурс";
     elements.title.textContent = product.title || "Без названия";
     elements.seller.textContent = "Автор: " + (product.sellerName || "Продавец");
+
+    if (product.sellerVerified) {
+      const badge = document.createElement("span");
+      badge.className = "verified-badge";
+      badge.title = "Продавец подтвердил самозанятость и подключил приём платежей (ЮKassa или Альфа-Касса)";
+      badge.style.cssText =
+        "display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-size:13px;color:#4da3ff;white-space:nowrap;";
+
+      const check = document.createElement("span");
+      check.textContent = "✓";
+      check.style.cssText =
+        "display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#2f8fff;color:#fff;font-size:12px;font-weight:700;";
+
+      const label = document.createElement("span");
+      label.textContent = "Проверенный продавец";
+
+      badge.append(check, label);
+      elements.seller.after(badge);
+    }
     elements.sales.textContent = "Продаж: " + (product.sales || 0);
     elements.price.textContent = formatPrice(product.price);
     elements.description.textContent = product.description || "Описание не заполнено.";
@@ -530,23 +549,33 @@
             " отправлена и ждёт подтверждения продавца. После подтверждения ресурс появится в ваших покупках.",
           "info"
         );
-      } else if (manual.available) {
-        renderManualForm(data);
       }
 
-      if (data.onlinePayment) {
-        const label = price > 0 ? "Купить за " + formatRub(price) + " онлайн" : "Получить бесплатно";
-        const manualShown = manual.available && !manual.request;
+      const providerName = data.onlineProvider === "alfa" ? "Альфа-Касса" : "ЮKassa";
 
-        const buyButton = makeButton(label, manualShown ? "btn-secondary" : "btn-primary", function () {
-          purchase(product.id, buyButton);
-        });
+      // Вариант 1: онлайн-оплата картой через эквайринг продавца (без проверки скриншотов —
+      // статус платежа сайт получает от платёжной системы).
+      if (data.onlinePayment) {
+        const buyButton = makeButton(
+          "Оплатить картой через " + providerName + " — " + formatRub(price),
+          "btn-primary",
+          function () {
+            purchase(product.id, buyButton);
+          }
+        );
 
         elements.actions.append(buyButton);
         elements.commissionNote.textContent =
-          "Онлайн-оплата картой проходит на защищённой странице платёжной системы продавца (ЮKassa или Альфа-Банк). После оплаты товар можно скачать сразу.";
+          "Онлайн-оплата проходит на защищённой странице " +
+          providerName +
+          ". Скриншоты присылать не нужно — сайт сам получит подтверждение от платёжной системы и сразу откроет файл.";
         elements.commissionNote.hidden = false;
-      } else if (!manual.available && !manual.request) {
+      }
+
+      // Вариант 2: перевод по СБП (или на карту) с подтверждением скриншотом.
+      if (manual.available && !manual.request) {
+        renderManualForm(data);
+      } else if (!data.onlinePayment && !manual.request) {
         setStatus("Продавец пока не указал реквизиты для оплаты — покупка временно недоступна.", "info");
       }
     }
@@ -565,9 +594,9 @@
     const intro = document.createElement("p");
     intro.className = "muted";
     intro.textContent =
-      "Оплата переводом напрямую продавцу. Переведите " +
+      "Оплата переводом через СБП (или на карту) напрямую продавцу. Переведите " +
       formatRub(price) +
-      " по реквизитам ниже, затем приложите скриншот оплаты и квитанцию — продавец проверит заявку и откроет доступ к файлу.";
+      " по реквизитам ниже, затем приложите квитанцию об оплате (скриншот — по желанию) — продавец проверит заявку и откроет доступ к файлу.";
     form.append(intro);
 
     const details = document.createElement("div");
@@ -575,7 +604,7 @@
       "padding:12px;border:1px solid rgba(255,255,255,.12);border-radius:12px;display:grid;gap:6px;font-size:14px;";
 
     const detailsTitle = document.createElement("strong");
-    detailsTitle.textContent = "Реквизиты получателя";
+    detailsTitle.textContent = "Реквизиты получателя (перевод через СБП или на карту)";
     details.append(detailsTitle);
 
     if (manual.card) {

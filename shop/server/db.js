@@ -368,6 +368,13 @@ function productSummary(product) {
     has_image: Boolean(product.image_data || product.image_key),
     sales,
     seller_name: seller ? seller.name : null,
+    // «Проверенный продавец»: у продавца подключён свой эквайринг (ЮKassa/Альфа),
+    // а его подключение возможно только при статусе самозанятого или ИП.
+    seller_verified: Boolean(
+      seller &&
+        ((seller.yk_shop_id && seller.yk_secret_key) ||
+          (seller.alfa_login && seller.alfa_password))
+    ),
   };
 }
 

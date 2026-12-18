@@ -414,6 +414,10 @@ function publicUser(user) {
     email: user.email,
     avatar: user.avatar,
     payoutCard: user.payout_card,
+    payoutPhone: user.payout_phone || '',
+    verifiedSeller: Boolean(
+      (user.yk_shop_id && user.yk_secret_key) || (user.alfa_login && user.alfa_password)
+    ),
   };
 }
 
@@ -430,6 +434,7 @@ function publicProduct(product) {
       : '',
     sellerId: product.seller_id,
     sellerName: product.seller_name || 'Продавец',
+    sellerVerified: Boolean(product.seller_verified),
     sales: product.sales || 0,
     createdAt: product.created_at,
   };
@@ -1013,13 +1018,15 @@ app.get('/api/products/:id', wrap(async (req, res) => {
   const seller = await store.getUser(product.seller_id);
   const manualCard = seller ? String(seller.payout_card || '') : '';
   const manualPhone = seller ? String(seller.payout_phone || '') : '';
+  const creds = sellerPaymentConfig(seller);
 
   res.json({
     product: publicProduct(product),
     owned: user ? await store.hasPurchase(product.id, user.id) : false,
     isSeller: user ? product.seller_id === user.id : false,
     loggedIn: Boolean(user),
-    onlinePayment: Boolean(sellerPaymentConfig(seller)),
+    onlinePayment: Boolean(creds),
+    onlineProvider: creds ? creds.provider : '',
     manual: {
       available: Boolean(
         manualCard.replace(/\D/g, '') || manualPhone.replace(/\D/g, '')

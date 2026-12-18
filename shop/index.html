@@ -1597,6 +1597,15 @@
       seller.className = "product-seller";
       seller.textContent = "Автор: " + (product.sellerName || "Продавец");
 
+      if (product.sellerVerified) {
+        const check = document.createElement("span");
+        check.textContent = "✓";
+        check.title = "Проверенный продавец";
+        check.style.cssText =
+          "display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:6px;border-radius:50%;background:#2f8fff;color:#fff;font-size:11px;font-weight:700;vertical-align:middle;";
+        seller.append(check);
+      }
+
       footer.append(price, seller);
       card.append(category, title, footer);
       grid.append(card);
