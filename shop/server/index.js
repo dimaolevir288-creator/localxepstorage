@@ -707,6 +707,11 @@ app.get('/rules', (_req, res) => {
   res.sendFile(path.join(__dirname, '..', 'rules.html'));
 });
 
+// Страница публикации ресурса
+app.get('/sell', (_req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'sell.html'));
+});
+
 // --- Account --------------------------------------------------------------
 
 app.get('/api/auth/me', wrap(async (req, res) => {

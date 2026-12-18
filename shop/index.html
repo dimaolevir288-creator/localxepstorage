@@ -1044,7 +1044,7 @@
       <a href="#categories">Категории</a>
       <a href="#how-it-works">Как это работает</a>
       <a href="#payments">Оплата</a>
-      <a href="#sell">Продать ресурс</a>
+      <a href="/sell">Продать ресурс</a>
       <a href="/account.html">Личный кабинет</a>
     </nav>
 
@@ -1090,7 +1090,7 @@
             Открыть каталог →
           </a>
 
-          <a href="#sell" class="btn btn-secondary">
+          <a href="/sell" class="btn btn-secondary">
             Продать свой ресурс
           </a>
         </div>
@@ -1223,7 +1223,7 @@
           выдуманные ресурсы самостоятельно.
         </p>
 
-        <a href="#sell" class="btn btn-primary">
+        <a href="/sell" class="btn btn-primary">
           Опубликовать первый ресурс
         </a>
       </div>
@@ -1306,134 +1306,6 @@
     </div>
   </section>
 
-  <section id="sell">
-    <div class="container">
-      <div class="seller-panel">
-        <div class="section-heading">
-          <div>
-            <h2>Опубликовать ресурс</h2>
-            <p>
-              Добавь свой плагин, мод, ресурспак или серверную сборку.
-            </p>
-          </div>
-        </div>
-
-        <form
-          class="resource-form"
-          id="resourceForm"
-          action="/api/resources"
-          method="POST"
-          enctype="multipart/form-data"
-        >
-          <label>
-            Название ресурса
-
-            <input
-              type="text"
-              name="title"
-              placeholder="Название ресурса"
-              required
-            />
-          </label>
-
-          <label>
-            Категория
-
-            <select name="category" required>
-              <option value="">Выбери категорию</option>
-              <option value="plugin">Плагин</option>
-              <option value="mod">Мод</option>
-              <option value="resourcepack">Ресурспак</option>
-              <option value="server-pack">Сборка сервера</option>
-            </select>
-          </label>
-
-          <label>
-            Версия Minecraft
-
-            <input
-              type="text"
-              name="minecraft_version"
-              placeholder="Например: 1.20.1 или 1.21.1"
-              required
-            />
-          </label>
-
-          <label>
-            Цена, ₽
-
-            <input
-              type="number"
-              name="price"
-              min="0"
-              step="1"
-              placeholder="Например: 500"
-              required
-            />
-          </label>
-
-          <label>
-            Описание ресурса
-
-            <textarea
-              name="description"
-              rows="5"
-              placeholder="Опиши возможности ресурса, зависимости и инструкцию по установке"
-              required
-            ></textarea>
-          </label>
-
-          <label>
-            Файл ресурса
-
-            <input
-              type="file"
-              name="file"
-              accept=".zip,.jar"
-              required
-            />
-
-            <small>
-              Допустимые форматы: .zip или .jar, размер — до 50 МБ.
-              Файл автоматически проверяется на вредоносный код.
-            </small>
-          </label>
-
-          <label class="image-field">
-            Обложка ресурса (необязательно)
-
-            <input
-              type="file"
-              name="image"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-            />
-
-            <small>
-              Картинка-обложка: .png, .jpg, .webp или .gif, до 5 МБ.
-              Показывается в каталоге и на странице ресурса.
-            </small>
-          </label>
-
-          <label class="checkbox-row">
-            <input
-              type="checkbox"
-              name="confirm_rights"
-              required
-            />
-
-            Я подтверждаю, что имею права на публикацию этого ресурса и согласен
-            с <a href="/rules" target="_blank" rel="noopener">правилами площадки</a>.
-          </label>
-
-          <p class="form-message" id="resourceFormMessage" hidden></p>
-
-          <button class="btn btn-primary" type="submit">
-            Опубликовать ресурс
-          </button>
-        </form>
-      </div>
-    </div>
-  </section>
 
   <section>
     <div class="container">
@@ -1448,7 +1320,7 @@
           </p>
         </div>
 
-        <a href="#sell" class="btn btn-primary">
+        <a href="/sell" class="btn btn-primary">
           Добавить ресурс →
         </a>
       </div>
@@ -1788,73 +1660,6 @@
 
   initAuthState();
   loadCatalog();
-
-  // Отправка формы публикации ресурса через fetch:
-  // гостя перенаправляем на страницу входа, ошибки показываем текстом.
-  const resourceForm = document.getElementById("resourceForm");
-
-  if (resourceForm) {
-    resourceForm.addEventListener("submit", async function (event) {
-      event.preventDefault();
-
-      const form = this;
-      const message = document.getElementById("resourceFormMessage");
-      const submitButton = form.querySelector('button[type="submit"]');
-
-      function setMessage(text, type) {
-        message.textContent = text;
-        message.hidden = false;
-        message.className = "form-message " + type;
-      }
-
-      if (!form.reportValidity()) return;
-
-      submitButton.disabled = true;
-      setMessage("Загружаем файл и проверяем его на вредоносный код...", "info");
-
-      try {
-        const response = await fetch("/api/resources", {
-          method: "POST",
-          body: new FormData(form),
-          credentials: "same-origin"
-        });
-
-        const data = await response.json().catch(() => ({}));
-
-        if (response.status === 401) {
-          window.location.href = "/";
-          return;
-        }
-
-        if (!response.ok) {
-          let text = data.error || "Не удалось опубликовать ресурс.";
-
-          if (Array.isArray(data.findings) && data.findings.length) {
-            text +=
-              " " +
-              data.findings
-                .map(function (item) {
-                  return (item.file ? item.file + ": " : "") + (item.reason || item);
-                })
-                .join("; ");
-          }
-
-          setMessage(text, "error");
-          return;
-        }
-
-        setMessage(data.message || "Ресурс успешно опубликован.", "success");
-        form.reset();
-
-        loadCatalog();
-        loadAccount();
-      } catch {
-        setMessage("Нет связи с сервером. Попробуйте ещё раз.", "error");
-      } finally {
-        submitButton.disabled = false;
-      }
-    });
-  }
 
   function searchProducts() {
     renderCatalog(applyCatalogFilters(), catalogProducts.length);
