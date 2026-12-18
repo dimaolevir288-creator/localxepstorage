@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Категории ресурсов — Local_xep Store</title>
+  <meta
+    name="description"
+    content="Категории ресурсов для Minecraft: плагины, моды, ресурспаки и сборки серверов."
+  />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+
+<body>
+<header>
+  <div class="container header-inner">
+    <a href="/" class="logo">
+      <img class="logo-icon" src="icon.svg" alt="Local_xep Store" />
+      <span>Local_xep Store</span>
+    </a>
+
+    <nav>
+      <a href="/catalog">Каталог</a>
+      <a href="/categories">Категории</a>
+      <a href="/how-it-works">Как это работает</a>
+      <a href="/payments">Оплата</a>
+      <a href="/sell">Продать ресурс</a>
+      <a href="/account.html">Личный кабинет</a>
+    </nav>
+
+    <div class="header-actions" id="guestActions">
+      <a href="/auth/yandex" class="btn btn-primary">
+        Войти через Yandex
+      </a>
+    </div>
+
+    <div class="header-actions user-actions" id="userActions" hidden>
+      <a href="/account.html" class="btn btn-secondary account-btn" title="Личный кабинет">
+        Кабинет
+      </a>
+
+      <img class="user-avatar" id="userAvatar" alt="" />
+
+      <div class="user-info">
+        <strong id="userName"></strong>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="container auth-banner-wrap" id="authBannerWrap" hidden>
+    <div class="auth-banner" id="authBanner"></div>
+  </div>
+
+  <section id="categories">
+    <div class="container">
+      <div class="section-heading">
+        <div>
+          <h2>Категории ресурсов</h2>
+          <p>
+            Выбери категорию для своего Minecraft-проекта
+          </p>
+        </div>
+
+        <a class="section-link" href="/catalog">
+          Перейти в каталог →
+        </a>
+      </div>
+
+      <div class="categories">
+        <a href="/catalog?category=plugin" class="category-card">
+          <div class="category-icon">⚙️</div>
+          <h3>Плагины</h3>
+          <p>
+            Плагины для серверов Minecraft с разными возможностями.
+          </p>
+        </a>
+
+        <a href="/catalog?category=mod" class="category-card">
+          <div class="category-icon">🧪</div>
+          <h3>Моды</h3>
+          <p>
+            Моды с новыми предметами, мобами, механиками и мирами.
+          </p>
+        </a>
+
+        <a href="/catalog?category=resourcepack" class="category-card">
+          <div class="category-icon">🎨</div>
+          <h3>Ресурспаки</h3>
+          <p>
+            Текстуры, интерфейсы, модели и визуальные изменения.
+          </p>
+        </a>
+
+        <a href="/catalog?category=server-pack" class="category-card">
+          <div class="category-icon">🏰</div>
+          <h3>Сборки серверов</h3>
+          <p>
+            Полные серверные сборки для быстрого запуска проекта.
+          </p>
+        </a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="container footer-inner">
+    <div>
+      © 2026 Local_xep Store. Магазин ресурсов для Minecraft.
+    </div>
+
+    <div class="footer-links">
+      <a href="https://max.ru/u/f9LHodD0cOKUBenZF5JyL53xdj41mZOIUZe3LcjK8CMKjE3nSBMdpDjlLGo" target="_blank">Поддержка</a>
+      <a href="/rules">Правила</a>
+    </div>
+  </div>
+</footer>
+
+<script src="/js/common.js"></script>
+</body>
+</html>

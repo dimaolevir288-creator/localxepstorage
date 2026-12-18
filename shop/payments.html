@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Оплата — Local_xep Store</title>
+  <meta
+    name="description"
+    content="Способы оплаты на Local_xep Store: картой онлайн через эквайринг продавца или переводом по СБП с подтверждением квитанции."
+  />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+
+<body>
+<header>
+  <div class="container header-inner">
+    <a href="/" class="logo">
+      <img class="logo-icon" src="icon.svg" alt="Local_xep Store" />
+      <span>Local_xep Store</span>
+    </a>
+
+    <nav>
+      <a href="/catalog">Каталог</a>
+      <a href="/categories">Категории</a>
+      <a href="/how-it-works">Как это работает</a>
+      <a href="/payments">Оплата</a>
+      <a href="/sell">Продать ресурс</a>
+      <a href="/account.html">Личный кабинет</a>
+    </nav>
+
+    <div class="header-actions" id="guestActions">
+      <a href="/auth/yandex" class="btn btn-primary">
+        Войти через Yandex
+      </a>
+    </div>
+
+    <div class="header-actions user-actions" id="userActions" hidden>
+      <a href="/account.html" class="btn btn-secondary account-btn" title="Личный кабинет">
+        Кабинет
+      </a>
+
+      <img class="user-avatar" id="userAvatar" alt="" />
+
+      <div class="user-info">
+        <strong id="userName"></strong>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="container auth-banner-wrap" id="authBannerWrap" hidden>
+    <div class="auth-banner" id="authBanner"></div>
+  </div>
+
+  <section id="payments">
+    <div class="container">
+      <div class="section-heading">
+        <div>
+          <h2>Оплата</h2>
+          <p>
+            Деньги за ресурс покупатель переводит напрямую продавцу — сайт их не принимает.
+          </p>
+        </div>
+      </div>
+
+      <div class="steps">
+        <div class="step">
+          <div class="step-number">1</div>
+          <h3>Картой онлайн</h3>
+          <p>
+            Продавец подключает свой эквайринг (ЮKassa или Альфа-Банк), покупатель
+            платит на защищённой странице банка. Подтверждение приходит от платёжной
+            системы, и файл открывается сразу — без скриншотов.
+          </p>
+        </div>
+
+        <div class="step">
+          <div class="step-number">2</div>
+          <h3>Перевод по СБП</h3>
+          <p>
+            Продавец указывает телефон для перевода по СБП. Покупатель переводит
+            сумму, прикладывает квитанцию — продавец проверяет заявку в личном
+            кабинете и открывает доступ к файлу.
+          </p>
+        </div>
+      </div>
+
+      <div class="hero-buttons" style="margin-top: 28px;">
+        <a href="/catalog" class="btn btn-primary">
+          Открыть каталог →
+        </a>
+
+        <a href="/rules" class="btn btn-secondary">
+          Правила площадки
+        </a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="container footer-inner">
+    <div>
+      © 2026 Local_xep Store. Магазин ресурсов для Minecraft.
+    </div>
+
+    <div class="footer-links">
+      <a href="https://max.ru/u/f9LHodD0cOKUBenZF5JyL53xdj41mZOIUZe3LcjK8CMKjE3nSBMdpDjlLGo" target="_blank">Поддержка</a>
+      <a href="/rules">Правила</a>
+    </div>
+  </div>
+</footer>
+
+<script src="/js/common.js"></script>
+</body>
+</html>

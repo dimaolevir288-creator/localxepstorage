@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Каталог ресурсов — Local_xep Store</title>
+  <meta
+    name="description"
+    content="Каталог плагинов, модов, ресурспаков и сборок серверов для Minecraft на Local_xep Store."
+  />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+
+<body>
+<header>
+  <div class="container header-inner">
+    <a href="/" class="logo">
+      <img class="logo-icon" src="icon.svg" alt="Local_xep Store" />
+      <span>Local_xep Store</span>
+    </a>
+
+    <nav>
+      <a href="/catalog">Каталог</a>
+      <a href="/categories">Категории</a>
+      <a href="/how-it-works">Как это работает</a>
+      <a href="/payments">Оплата</a>
+      <a href="/sell">Продать ресурс</a>
+      <a href="/account.html">Личный кабинет</a>
+    </nav>
+
+    <div class="header-actions" id="guestActions">
+      <a href="/auth/yandex" class="btn btn-primary">
+        Войти через Yandex
+      </a>
+    </div>
+
+    <div class="header-actions user-actions" id="userActions" hidden>
+      <a href="/account.html" class="btn btn-secondary account-btn" title="Личный кабинет">
+        Кабинет
+      </a>
+
+      <img class="user-avatar" id="userAvatar" alt="" />
+
+      <div class="user-info">
+        <strong id="userName"></strong>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="container auth-banner-wrap" id="authBannerWrap" hidden>
+    <div class="auth-banner" id="authBanner"></div>
+  </div>
+
+  <section id="catalog">
+    <div class="container">
+      <div class="section-heading">
+        <div>
+          <h2>Каталог ресурсов</h2>
+          <p>
+            Ресурсы, опубликованные пользователями.
+          </p>
+        </div>
+
+        <a class="section-link" href="/sell">
+          Продать ресурс →
+        </a>
+      </div>
+
+      <div class="search-panel">
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="Найти ресурс..."
+        />
+
+        <select id="categorySelect">
+          <option value="all">Все категории</option>
+          <option value="plugin">Плагины</option>
+          <option value="mod">Моды</option>
+          <option value="resourcepack">Ресурспаки</option>
+          <option value="server-pack">Сборки серверов</option>
+        </select>
+
+        <button class="btn btn-primary" type="button" id="searchButton">
+          Найти
+        </button>
+      </div>
+
+      <div class="empty-catalog" id="catalogEmpty">
+        <div class="empty-catalog-icon">📦</div>
+
+        <h3>Пока нет ресурсов...</h3>
+
+        <p>
+          Ресурсы добавятся, когда кто-нибудь выложит первый плагин,
+          мод, ресурспак или сборку. Local_xep Store не добавляет
+          выдуманные ресурсы самостоятельно.
+        </p>
+
+        <a href="/sell" class="btn btn-primary">
+          Опубликовать первый ресурс
+        </a>
+      </div>
+
+      <div class="product-grid" id="catalogGrid" hidden></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="container footer-inner">
+    <div>
+      © 2026 Local_xep Store. Магазин ресурсов для Minecraft.
+    </div>
+
+    <div class="footer-links">
+      <a href="https://max.ru/u/f9LHodD0cOKUBenZF5JyL53xdj41mZOIUZe3LcjK8CMKjE3nSBMdpDjlLGo" target="_blank">Поддержка</a>
+      <a href="/rules">Правила</a>
+    </div>
+  </div>
+</footer>
+
+<script src="/js/common.js"></script>
+<script>
+  function formatRub(amount) {
+    return (Number(amount) || 0).toLocaleString("ru-RU") + " ₽";
+  }
+
+  function formatPrice(price) {
+    const value = Number(price) || 0;
+    return value > 0 ? formatRub(value) : "Бесплатно";
+  }
+
+  let catalogProducts = [];
+
+  function renderCatalog(products, totalCount) {
+    const grid = document.getElementById("catalogGrid");
+    const empty = document.getElementById("catalogEmpty");
+    if (!grid || !empty) return;
+
+    grid.textContent = "";
+
+    if (!products.length) {
+      const title = empty.querySelector("h3");
+      const text = empty.querySelector("p");
+
+      if (totalCount > 0) {
+        if (title) title.textContent = "Ничего не найдено";
+        if (text) {
+          text.textContent =
+            "Попробуйте изменить запрос или выбрать другую категорию.";
+        }
+      } else {
+        if (title) title.textContent = "Пока нет ресурсов...";
+        if (text) {
+          text.textContent =
+            "Ресурсы добавятся, когда кто-нибудь выложит первый плагин, " +
+            "мод, ресурспак или сборку.";
+        }
+      }
+
+      grid.hidden = true;
+      empty.hidden = false;
+      return;
+    }
+
+    products.forEach(function (product) {
+      const card = document.createElement("a");
+      card.className = "product-card";
+      card.href = "product.html?id=" + encodeURIComponent(product.id);
+
+      if (product.imageUrl) {
+        const image = document.createElement("img");
+        image.className = "product-image";
+        image.src = product.imageUrl;
+        image.alt = product.title || "Обложка ресурса";
+        image.loading = "lazy";
+        card.append(image);
+      }
+
+      const category = document.createElement("span");
+      category.className = "product-category";
+      category.textContent = product.categoryLabel || product.category || "Ресурс";
+
+      const title = document.createElement("h3");
+      title.textContent = product.title || "Без названия";
+
+      const footer = document.createElement("div");
+      footer.className = "product-footer";
+
+      const price = document.createElement("strong");
+      price.className = "product-price";
+      price.textContent = formatPrice(product.price);
+
+      const seller = document.createElement("span");
+      seller.className = "product-seller";
+      seller.textContent = "Автор: " + (product.sellerName || "Продавец");
+
+      if (product.sellerVerified) {
+        const check = document.createElement("span");
+        check.textContent = "✓";
+        check.title = "Проверенный продавец";
+        check.style.cssText =
+          "display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:6px;border-radius:50%;background:#2f8fff;color:#fff;font-size:11px;font-weight:700;vertical-align:middle;";
+        seller.append(check);
+      }
+
+      if (product.sellerAdmin) {
+        const ownerBadge = document.createElement("span");
+        ownerBadge.textContent = "Владелец сайта";
+        ownerBadge.title = "Владелец сайта";
+        ownerBadge.style.cssText =
+          "display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;background:rgba(229,72,77,0.16);color:#ff6b70;font-size:11px;font-weight:700;vertical-align:middle;";
+        seller.append(ownerBadge);
+      }
+
+      footer.append(price, seller);
+      card.append(category, title, footer);
+      grid.append(card);
+    });
+
+    grid.hidden = false;
+    empty.hidden = true;
+  }
+
+  function applyCatalogFilters() {
+    const searchInput = document.getElementById("searchInput");
+    const categorySelect = document.getElementById("categorySelect");
+
+    const query = searchInput
+      ? searchInput.value.toLowerCase().trim()
+      : "";
+
+    const category = categorySelect ? categorySelect.value : "all";
+
+    return catalogProducts.filter(function (product) {
+      const matchesCategory =
+        category === "all" || product.category === category;
+
+      const haystack =
+        ((product.title || "") + " " + (product.description || "")).toLowerCase();
+
+      return matchesCategory && (!query || haystack.indexOf(query) !== -1);
+    });
+  }
+
+  function searchProducts() {
+    renderCatalog(applyCatalogFilters(), catalogProducts.length);
+  }
+
+  async function loadCatalog() {
+    try {
+      const response = await fetch("/api/products");
+      if (!response.ok) return;
+
+      const data = await response.json();
+      catalogProducts = Array.isArray(data.products) ? data.products : [];
+
+      renderCatalog(applyCatalogFilters(), catalogProducts.length);
+    } catch {
+      // сервер недоступен — оставляем пустой каталог
+    }
+  }
+
+  function applyQueryParams() {
+    const params = new URLSearchParams(location.search);
+    const category = params.get("category");
+    const query = params.get("q");
+
+    const categorySelect = document.getElementById("categorySelect");
+    const searchInput = document.getElementById("searchInput");
+
+    if (category && categorySelect) {
+      const exists = Array.from(categorySelect.options).some(function (option) {
+        return option.value === category;
+      });
+      if (exists) categorySelect.value = category;
+    }
+
+    if (query && searchInput) searchInput.value = query;
+  }
+
+  const searchButton = document.getElementById("searchButton");
+  if (searchButton) searchButton.addEventListener("click", searchProducts);
+
+  const searchInput = document.getElementById("searchInput");
+  if (searchInput) {
+    searchInput.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") searchProducts();
+    });
+  }
+
+  const categorySelect = document.getElementById("categorySelect");
+  if (categorySelect) {
+    categorySelect.addEventListener("change", searchProducts);
+  }
+
+  applyQueryParams();
+  loadCatalog();
+</script>
+</body>
+</html>

@@ -323,13 +323,13 @@
       <span>Local_xep Store</span>
     </a>
 
-    <a href="/#catalog" class="header-link">← В каталог</a>
+    <a href="/catalog" class="header-link">← В каталог</a>
   </div>
 </header>
 
 <main>
   <div class="container">
-    <a href="/#catalog" class="back-link">← Вернуться в каталог</a>
+    <a href="/catalog" class="back-link">← Вернуться в каталог</a>
 
     <p class="loading" id="loading">Загружаем ресурс...</p>
 
@@ -521,7 +521,7 @@
           "btn-primary",
           "/api/purchases/" + encodeURIComponent(product.id) + "/download"
         ),
-        makeLink("Вернуться в каталог", "btn-secondary", "/#catalog")
+        makeLink("Вернуться в каталог", "btn-secondary", "/catalog")
       );
     } else if (data.isSeller) {
       setStatus("Это ваш ресурс — купить собственный нельзя.", "info");

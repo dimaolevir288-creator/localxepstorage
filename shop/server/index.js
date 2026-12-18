@@ -712,6 +712,26 @@ app.get('/sell', (_req, res) => {
   res.sendFile(path.join(__dirname, '..', 'sell.html'));
 });
 
+// Каталог ресурсов
+app.get('/catalog', (_req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'catalog.html'));
+});
+
+// Категории ресурсов
+app.get('/categories', (_req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'categories.html'));
+});
+
+// Как это работает
+app.get('/how-it-works', (_req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'how-it-works.html'));
+});
+
+// Оплата
+app.get('/payments', (_req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'payments.html'));
+});
+
 // --- Account --------------------------------------------------------------
 
 app.get('/api/auth/me', wrap(async (req, res) => {
