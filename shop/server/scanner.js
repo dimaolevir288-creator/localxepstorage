@@ -235,7 +235,7 @@ function scanFile(filePath, originalName) {
       findings: [
         {
           file: originalName,
-          reason: `формат ${ext || 'без расширения'} не поддерживается ИИ-проверкой (допустимы .zip и .jar)`,
+          reason: `формат ${ext || 'без расширения'} не поддерживается автопроверкой (допустимы .zip и .jar)`,
         },
       ],
     };

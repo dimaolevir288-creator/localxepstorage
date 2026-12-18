@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Правила — Local_xep Store</title>
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+
+  <style>
+    :root {
+      --bg: #0d1117;
+      --bg-light: #151b24;
+      --card: #1b2430;
+      --green: #39d353;
+      --green-light: #64ed78;
+      --text: #ffffff;
+      --muted: #9ba8b8;
+      --border: #2b394a;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      font-family: Arial, Helvetica, sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(57, 211, 83, 0.16), transparent 34%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    [hidden] { display: none !important; }
+
+    .container { width: min(900px, 92%); margin: 0 auto; }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(13, 17, 23, 0.94);
+    }
+
+    .header-inner {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 21px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .logo-icon {
+      width: 39px;
+      height: 39px;
+      display: block;
+      border-radius: 9px;
+      flex: none;
+    }
+
+    .header-link { color: var(--muted); font-size: 14px; transition: 0.2s ease; }
+    .header-link:hover { color: var(--green); }
+
+    main { flex: 1; padding: 50px 0; }
+
+    h1 { font-size: clamp(24px, 3.4vw, 32px); margin-bottom: 8px; }
+
+    .rules-intro { color: var(--muted); margin-bottom: 28px; }
+
+    .rules-card {
+      padding: 22px;
+      margin-bottom: 16px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--card);
+    }
+
+    .rules-card h2 { font-size: 18px; margin-bottom: 10px; }
+
+    .rules-card ul { padding-left: 20px; }
+
+    .rules-card li { color: var(--muted); margin-bottom: 8px; }
+
+    .rules-card li strong { color: var(--text); }
+
+    footer {
+      padding: 26px 0;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+  </style>
+</head>
+
+<body>
+<header>
+  <div class="container header-inner">
+    <a href="/" class="logo">
+      <img class="logo-icon" src="icon.svg" alt="Local_xep Store" />
+      <span>Local_xep Store</span>
+    </a>
+
+    <a href="/" class="header-link">← На главную</a>
+  </div>
+</header>
+
+<main>
+  <div class="container">
+    <h1>Правила площадки</h1>
+    <p class="rules-intro">
+      Local_xep Store — площадка для размещения и покупки ресурсов для Minecraft.
+      Ниже — коротко о том, что здесь можно и как проходит оплата.
+    </p>
+
+    <div class="rules-card">
+      <h2>Публикация ресурсов</h2>
+      <ul>
+        <li>
+          <strong>Регистрация обязательна.</strong> Публиковать ресурсы могут только
+          пользователи, вошедшие через Yandex ID.
+        </li>
+        <li>
+          <strong>Только свои работы.</strong> Выкладывать можно лишь те плагины, моды,
+          ресурспаки и сборки, на которые у вас есть права.
+        </li>
+        <li>
+          <strong>Автоматическая проверка.</strong> Перед публикацией файл проверяется
+          на вредоносный и подозрительный код. Архивы с исполняемыми файлами и
+          скриптами запуска процессов будут отклонены.
+        </li>
+        <li>
+          <strong>Форматы и размер.</strong> .zip или .jar до 50 МБ, обложка — .png,
+          .jpg, .webp или .gif до 5 МБ.
+        </li>
+      </ul>
+    </div>
+
+    <div class="rules-card">
+      <h2>Оплата</h2>
+      <ul>
+        <li>
+          <strong>Деньги идут напрямую продавцу.</strong> Сайт не принимает платежи и
+          не удерживает комиссию.
+        </li>
+        <li>
+          <strong>Картой онлайн</strong> — через собственный эквайринг продавца
+          (ЮKassa или Альфа-Банк). Подтверждение приходит от платёжной системы,
+          файл открывается сразу.
+        </li>
+        <li>
+          <strong>Перевод по СБП</strong> — на телефон, указанный продавцом. Покупатель
+          прикладывает квитанцию об оплате (скриншот — по желанию), продавец
+          подтверждает заявку в личном кабинете и открывает доступ к файлу.
+        </li>
+        <li>
+          <strong>Налоги</strong> — обязанность продавца: доход он получает напрямую,
+          поэтому сам отвечает за его декларирование.
+        </li>
+      </ul>
+    </div>
+
+    <div class="rules-card">
+      <h2>Запрещено</h2>
+      <ul>
+        <li>Вредоносный код, вирусы, программы для майнинга и кражи данных.</li>
+        <li>Чужие ресурсы и материалы, нарушающие авторские права.</li>
+        <li>Обман покупателей: описание и файл должны соответствовать друг другу.</li>
+      </ul>
+    </div>
+
+    <div class="rules-card">
+      <h2>Споры</h2>
+      <ul>
+        <li>
+          При переводе по СБП площадка не может вернуть деньги — они поступили
+          напрямую продавцу. Если продавец не подтвердил оплату, напишите в поддержку
+          и приложите квитанцию.
+        </li>
+        <li>
+          Возврат при онлайн-оплате оформляется через платёжную систему продавца.
+        </li>
+      </ul>
+    </div>
+  </div>
+</main>
+
+<footer>
+  © 2026 Local_xep Store. Магазин ресурсов для Minecraft.
+</footer>
+</body>
+</html>

@@ -472,7 +472,7 @@
     if (product.sellerVerified) {
       const badge = document.createElement("span");
       badge.className = "verified-badge";
-      badge.title = "Продавец подтвердил самозанятость и подключил приём платежей (ЮKassa или Альфа-Касса)";
+      badge.title = "Продавец подключил приём платежей через ЮKassa или Альфа-Банк";
       badge.style.cssText =
         "display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-size:13px;color:#4da3ff;white-space:nowrap;";
 
@@ -514,7 +514,7 @@
     } else if (data.isSeller) {
       setStatus("Это ваш ресурс — купить собственный нельзя.", "info");
       elements.actions.append(
-        makeLink("Перейти в личный кабинет", "btn-secondary", "/#account")
+        makeLink("Перейти в личный кабинет", "btn-secondary", "/account.html")
       );
     } else if ((Number(product.price) || 0) === 0) {
       setStatus("Ресурс бесплатный — файл можно скачать сразу.", "success");
@@ -551,7 +551,7 @@
         );
       }
 
-      const providerName = data.onlineProvider === "alfa" ? "Альфа-Касса" : "ЮKassa";
+      const providerName = data.onlineProvider === "alfa" ? "Альфа-Банк" : "ЮKassa";
 
       // Вариант 1: онлайн-оплата картой через эквайринг продавца (без проверки скриншотов —
       // статус платежа сайт получает от платёжной системы).
@@ -581,8 +581,9 @@
     }
   }
 
-  // Ручная оплата: покупатель переводит деньги по реквизитам продавца, прикладывает
-  // скриншот и квитанцию (оба обязательны) и ждёт подтверждения продавца.
+  // Ручная оплата: покупатель переводит деньги по номеру СБП продавца,
+  // прикладывает квитанцию (обязательно), скриншот — по желанию,
+  // и ждёт подтверждения продавца.
   function renderManualForm(data) {
     const product = data.product;
     const manual = data.manual || {};

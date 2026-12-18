@@ -685,6 +685,11 @@ app.get('/auth-required', (_req, res) => {
   res.sendFile(path.join(__dirname, '..', 'auth-required.html'));
 });
 
+// Правила площадки
+app.get('/rules', (_req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'rules.html'));
+});
+
 // --- Account --------------------------------------------------------------
 
 app.get('/api/auth/me', wrap(async (req, res) => {
@@ -918,7 +923,7 @@ app.post('/api/resources', requireUser, resourceUpload, wrap(async (req, res) =>
   if (!scan.ok) {
     cleanup();
     return res.status(422).json({
-      error: 'ИИ-проверка отклонила файл: обнаружен вредоносный или подозрительный код.',
+      error: 'Автоматическая проверка отклонила файл: обнаружен вредоносный или подозрительный код.',
       findings: scan.findings,
     });
   }
@@ -965,7 +970,7 @@ app.post('/api/resources', requireUser, resourceUpload, wrap(async (req, res) =>
 
   res.status(201).json({
     product: publicProduct(product),
-    message: 'ИИ-проверка пройдена, ресурс опубликован.',
+    message: 'Автоматическая проверка пройдена, ресурс опубликован.',
   });
 }));
 

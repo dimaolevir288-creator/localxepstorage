@@ -1,62 +1,145 @@
-<!doctype html>
-<html lang="en">
-
+<!DOCTYPE html>
+<html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <title>Page Not Found</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Страница не найдена — Local_xep Store</title>
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+
   <style>
-    * {
-      line-height: 1.2;
-      margin: 0;
+    :root {
+      --bg: #0d1117;
+      --card: #1b2430;
+      --green: #39d353;
+      --green-light: #64ed78;
+      --text: #ffffff;
+      --muted: #9ba8b8;
+      --border: #2b394a;
     }
 
-    html {
-      color: #888;
-      display: table;
-      font-family: sans-serif;
-      height: 100%;
-      text-align: center;
-      width: 100%;
-    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
 
     body {
-      display: table-cell;
-      vertical-align: middle;
-      margin: 2em auto;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      font-family: Arial, Helvetica, sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(57, 211, 83, 0.16), transparent 34%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.5;
     }
 
-    h1 {
-      color: #555;
-      font-size: 2em;
-      font-weight: 400;
+    a { color: inherit; text-decoration: none; }
+
+    .container { width: min(640px, 92%); margin: 0 auto; }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(13, 17, 23, 0.94);
     }
 
-    p {
-      margin: 0 auto;
-      width: 280px;
+    .header-inner {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
     }
 
-    @media only screen and (max-width: 280px) {
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 21px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
 
-      body,
-      p {
-        width: 95%;
-      }
+    .logo-icon {
+      width: 39px;
+      height: 39px;
+      display: block;
+      border-radius: 9px;
+      flex: none;
+    }
 
-      h1 {
-        font-size: 1.5em;
-        margin: 0 0 0.3em;
-      }
+    main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      padding: 60px 0;
+    }
 
+    .card {
+      padding: 40px 32px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--card);
+      text-align: center;
+    }
+
+    .card-icon { font-size: 46px; margin-bottom: 16px; }
+
+    h1 { font-size: clamp(24px, 4vw, 32px); margin-bottom: 12px; }
+
+    p { color: var(--muted); margin-bottom: 26px; }
+
+    .btn {
+      min-height: 46px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 22px;
+      border-radius: 8px;
+      color: #071009;
+      background: var(--green);
+      font-size: 15px;
+      font-weight: 700;
+      transition: 0.2s ease;
+    }
+
+    .btn:hover { background: var(--green-light); transform: translateY(-1px); }
+
+    footer {
+      padding: 26px 0;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
     }
   </style>
 </head>
 
 <body>
-  <h1>Page Not Found</h1>
-  <p>Sorry, but the page you were trying to view does not exist.</p>
-</body>
+<header>
+  <div class="container header-inner">
+    <a href="/" class="logo">
+      <img class="logo-icon" src="icon.svg" alt="Local_xep Store" />
+      <span>Local_xep Store</span>
+    </a>
+  </div>
+</header>
 
+<main>
+  <div class="container">
+    <div class="card">
+      <div class="card-icon">🧭</div>
+      <h1>Страница не найдена</h1>
+      <p>
+        Такой страницы нет или она была удалена. Проверьте адрес либо вернитесь
+        в каталог ресурсов.
+      </p>
+      <a href="/" class="btn">На главную</a>
+    </div>
+  </div>
+</main>
+
+<footer>
+  © 2026 Local_xep Store. Магазин ресурсов для Minecraft.
+</footer>
+</body>
 </html>
-<!-- IE needs 512+ bytes: https://docs.microsoft.com/archive/blogs/ieinternals/friendly-http-error-pages -->
