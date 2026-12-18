@@ -1499,7 +1499,16 @@
 
       document.getElementById("guestActions").hidden = true;
       document.getElementById("userActions").hidden = false;
-      document.getElementById("userName").textContent = user.name || "Пользователь";
+      const userNameEl = document.getElementById("userName");
+      userNameEl.textContent = user.name || "Пользователь";
+
+      if (user.isAdmin) {
+        const ownerTag = document.createElement("span");
+        ownerTag.textContent = "Владелец сайта";
+        ownerTag.style.cssText =
+          "display:block;margin-top:2px;font-size:11px;font-weight:700;color:#ff6b70;";
+        userNameEl.after(ownerTag);
+      }
 
       const avatar = document.getElementById("userAvatar");
       avatar.src = user.avatar || "img/default-avatar.png";
@@ -1509,7 +1518,8 @@
       if (accountUser) {
         accountUser.textContent =
           (user.name || "Пользователь") +
-          (user.email ? " · " + user.email : "");
+          (user.email ? " · " + user.email : "") +
+          (user.isAdmin ? " · Владелец сайта" : "");
       }
 
       loadAccount();
@@ -1599,6 +1609,15 @@
         check.style.cssText =
           "display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:6px;border-radius:50%;background:#2f8fff;color:#fff;font-size:11px;font-weight:700;vertical-align:middle;";
         seller.append(check);
+      }
+
+      if (product.sellerAdmin) {
+        const ownerBadge = document.createElement("span");
+        ownerBadge.textContent = "Владелец сайта";
+        ownerBadge.title = "Владелец сайта";
+        ownerBadge.style.cssText =
+          "display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;background:rgba(229,72,77,0.16);color:#ff6b70;font-size:11px;font-weight:700;vertical-align:middle;";
+        seller.append(ownerBadge);
       }
 
       footer.append(price, seller);

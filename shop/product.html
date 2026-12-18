@@ -469,6 +469,8 @@
     elements.title.textContent = product.title || "Без названия";
     elements.seller.textContent = "Автор: " + (product.sellerName || "Продавец");
 
+    let lastSellerNode = elements.seller;
+
     if (product.sellerVerified) {
       const badge = document.createElement("span");
       badge.className = "verified-badge";
@@ -486,6 +488,16 @@
 
       badge.append(check, label);
       elements.seller.after(badge);
+      lastSellerNode = badge;
+    }
+
+    if (product.sellerAdmin) {
+      const ownerBadge = document.createElement("span");
+      ownerBadge.textContent = "Владелец сайта";
+      ownerBadge.title = "Владелец сайта";
+      ownerBadge.style.cssText =
+        "display:inline-block;margin-left:8px;padding:2px 8px;border-radius:6px;background:rgba(229,72,77,0.16);color:#ff6b70;font-size:13px;font-weight:700;white-space:nowrap;";
+      lastSellerNode.after(ownerBadge);
     }
     elements.sales.textContent = "Продаж: " + (product.sales || 0);
     elements.price.textContent = formatPrice(product.price);

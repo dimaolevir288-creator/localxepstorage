@@ -185,6 +185,18 @@ const config = {
 
 const YANDEX_REDIRECT_URI = config.yandex.redirectUri || `${config.baseUrl}/auth/yandex/callback`;
 
+// Администраторы сайта: почты из ADMIN_EMAILS (через запятую) + владелец по умолчанию.
+const ADMIN_EMAILS = new Set(
+  (process.env.ADMIN_EMAILS || 'localxep@yandex.ru')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+);
+
+function isAdminEmail(email) {
+  return Boolean(email) && ADMIN_EMAILS.has(String(email).trim().toLowerCase());
+}
+
 const SITE_NAME = 'Loca_xep Store';
 const OWNER_PAYOUT_CARD = '2200153665139144';
 const MIN_WITHDRAWAL = 100;
@@ -417,6 +429,7 @@ function publicUser(user) {
     verifiedSeller: Boolean(
       (user.yk_shop_id && user.yk_secret_key) || (user.alfa_login && user.alfa_password)
     ),
+    isAdmin: isAdminEmail(user.email),
   };
 }
 
@@ -434,6 +447,7 @@ function publicProduct(product) {
     sellerId: product.seller_id,
     sellerName: product.seller_name || 'Продавец',
     sellerVerified: Boolean(product.seller_verified),
+    sellerAdmin: isAdminEmail(product.seller_email),
     sales: product.sales || 0,
     createdAt: product.created_at,
   };
@@ -1030,8 +1044,8 @@ app.get('/api/products/:id', wrap(async (req, res) => {
 app.delete('/api/products/:id', requireUser, wrap(async (req, res) => {
   const product = await store.getProduct(req.params.id);
   if (!product) return res.status(404).json({ error: 'Товар не найден.' });
-  if (product.seller_id !== req.user.id) {
-    return res.status(403).json({ error: 'Удалить ресурс может только его автор.' });
+  if (product.seller_id !== req.user.id && !isAdminEmail(req.user.email)) {
+    return res.status(403).json({ error: 'Удалить ресурс может только его автор или владелец сайта.' });
   }
 
   const result = await store.deleteProduct(product.id, req.user.id);

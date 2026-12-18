@@ -367,6 +367,7 @@ function productSummary(product) {
     has_image: Boolean(product.image_data || product.image_key),
     sales,
     seller_name: seller ? seller.name : null,
+    seller_email: seller ? seller.email || '' : '',
     // «Проверенный продавец»: у продавца подключён свой эквайринг (ЮKassa/Альфа),
     // а его подключение возможно только при статусе самозанятого или ИП.
     seller_verified: Boolean(
