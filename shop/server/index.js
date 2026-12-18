@@ -1024,6 +1024,21 @@ app.get('/api/products/:id', wrap(async (req, res) => {
   });
 }));
 
+app.delete('/api/products/:id', requireUser, wrap(async (req, res) => {
+  const product = await store.getProduct(req.params.id);
+  if (!product) return res.status(404).json({ error: 'Товар не найден.' });
+  if (product.seller_id !== req.user.id) {
+    return res.status(403).json({ error: 'Удалить ресурс может только его автор.' });
+  }
+
+  const result = await store.deleteProduct(product.id, req.user.id);
+  if (!result.ok) {
+    return res.status(404).json({ error: 'Товар не найден.' });
+  }
+
+  res.json({ ok: true, message: 'Ресурс удалён.' });
+}));
+
 app.post('/api/products/:id/purchase', requireUser, wrap(async (req, res) => {
   const product = await store.getProduct(req.params.id);
   if (!product) return res.status(404).json({ error: 'Товар не найден.' });

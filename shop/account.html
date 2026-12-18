@@ -230,6 +230,23 @@
       background: var(--card);
     }
 
+    .btn-danger {
+      min-height: 36px;
+      padding: 0 14px;
+      font-size: 13px;
+      background: #e5484d;
+      color: #fff;
+    }
+
+    .btn-danger:hover {
+      background: #f25c61;
+    }
+
+    .btn-danger:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
     .commission-info {
       margin-top: 12px;
       padding: 10px 14px;
@@ -262,6 +279,17 @@
     .my-product:hover {
       border-color: var(--green);
       background: var(--card);
+    }
+
+    .my-product-link {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .my-product-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
     }
 
     .my-product-info {
@@ -1154,9 +1182,12 @@
       }
 
       products.forEach(function (product) {
-        const item = document.createElement("a");
+        const item = document.createElement("li");
         item.className = "my-product";
-        item.href = "product.html?id=" + encodeURIComponent(product.id);
+
+        const link = document.createElement("a");
+        link.className = "my-product-link";
+        link.href = "product.html?id=" + encodeURIComponent(product.id);
 
         const info = document.createElement("div");
         info.className = "my-product-info";
@@ -1171,12 +1202,46 @@
           (product.sales || 0);
 
         info.append(title, meta);
+        link.append(info);
+
+        const actions = document.createElement("div");
+        actions.className = "my-product-actions";
 
         const price = document.createElement("span");
         price.className = "my-product-price";
         price.textContent = formatPrice(product.price);
 
-        item.append(info, price);
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "btn btn-danger";
+        deleteBtn.textContent = "Удалить";
+        deleteBtn.addEventListener("click", async function () {
+          if (!confirm("Удалить ресурс «" + (product.title || "Без названия") + "»? Действие необратимо.")) {
+            return;
+          }
+          deleteBtn.disabled = true;
+          deleteBtn.textContent = "Удаление…";
+          try {
+            const resp = await fetch("/api/products/" + encodeURIComponent(product.id), {
+              method: "DELETE",
+              credentials: "same-origin",
+            });
+            const result = await resp.json().catch(function () {
+              return {};
+            });
+            if (!resp.ok) {
+              throw new Error(result.error || "Не удалось удалить ресурс");
+            }
+            loadAccount();
+          } catch (err) {
+            alert(err.message || "Не удалось удалить ресурс");
+            deleteBtn.disabled = false;
+            deleteBtn.textContent = "Удалить";
+          }
+        });
+
+        actions.append(price, deleteBtn);
+        item.append(link, actions);
         list.append(item);
       });
 

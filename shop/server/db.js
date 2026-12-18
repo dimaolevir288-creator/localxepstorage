@@ -148,6 +148,13 @@ async function readStoredFile(key) {
   return buf;
 }
 
+async function deleteStoredFile(key) {
+  if (!key) return;
+  fileCache.delete(key);
+  if (!persistenceReady || !pool) return;
+  await pool.query('DELETE FROM store_files WHERE key = $1', [key]);
+}
+
 async function initOnce() {
   if (!dbConfigured()) {
     console.log('[db] DATABASE_URL не задан — данные хранятся в памяти процесса');
@@ -424,6 +431,33 @@ async function listUserProducts(userId) {
     .filter((p) => p.seller_id === userId)
     .sort((a, b) => b.created_at - a.created_at)
     .map(productSummary);
+}
+
+// Удаление своего ресурса продавцом: убираем товар из каталога,
+// заодно чистим его файлы и необработанные заявки на оплату.
+async function deleteProduct(productId, userId) {
+  const product = products.get(productId);
+  if (!product) return { ok: false, error: 'not_found' };
+  if (product.seller_id !== userId) return { ok: false, error: 'forbidden' };
+
+  products.delete(productId);
+
+  for (let i = manualPayments.length - 1; i >= 0; i--) {
+    const req = manualPayments[i];
+    if (req.product_id === productId && req.status === 'pending') {
+      manualPayments.splice(i, 1);
+    }
+  }
+
+  try {
+    if (product.file_key) await deleteStoredFile(product.file_key);
+    if (product.image_key) await deleteStoredFile(product.image_key);
+  } catch (err) {
+    console.error('[db] не удалось удалить файлы ресурса:', err.message);
+  }
+
+  scheduleSave();
+  return { ok: true };
 }
 
 async function getProductFile(productId) {
@@ -887,6 +921,7 @@ module.exports = {
   getProduct,
   createProduct,
   listUserProducts,
+  deleteProduct,
   getProductFile,
   getProductImage,
   hasPurchase,
