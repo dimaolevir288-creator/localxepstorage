@@ -85,6 +85,28 @@
 
         <p class="hero-description" id="heroUserNote" hidden></p>
 
+        <div class="hero-statistics" id="siteStats">
+          <div class="stat">
+            <strong id="statOnline">—</strong>
+            <span>Сейчас онлайн</span>
+          </div>
+
+          <div class="stat">
+            <strong id="statToday">—</strong>
+            <span>Посещений сегодня</span>
+          </div>
+
+          <div class="stat">
+            <strong id="statTotal">—</strong>
+            <span>Посещений всего</span>
+          </div>
+
+          <div class="stat">
+            <strong id="statUnique">—</strong>
+            <span>Уникальных посетителей</span>
+          </div>
+        </div>
+
         <div class="hero-statistics">
           <div class="stat hero-payment-note">
             Оплата проходит напрямую продавцу — через его эквайринг или переводом по СБП,
@@ -205,5 +227,32 @@
 </footer>
 
 <script src="/js/common.js"></script>
+<script>
+  (function () {
+    function setStat(id, value) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = Number(value || 0).toLocaleString("ru-RU");
+    }
+
+    async function loadSiteStats() {
+      try {
+        const response = await fetch("/api/stats", { cache: "no-store" });
+        if (!response.ok) return;
+
+        const data = await response.json();
+        setStat("statOnline", data.online);
+        setStat("statToday", data.viewsToday);
+        setStat("statTotal", data.totalViews);
+        setStat("statUnique", data.uniqueVisitors);
+      } catch {
+        // сервер недоступен — оставляем прочерки
+      }
+    }
+
+    loadSiteStats();
+    setInterval(loadSiteStats, 5000);
+  })();
+</script>
 </body>
 </html>

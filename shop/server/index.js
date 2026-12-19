@@ -382,6 +382,50 @@ const SESSION_COOKIE = 'lxs_session';
 const STATE_COOKIE = 'lxs_oauth_state';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
+// --- Посещаемость и «онлайн» в реальном времени ---------------------------
+
+const VISITOR_COOKIE = 'lxs_vid';
+const VISITOR_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+// Сколько человек считаем присутствующим после последнего запроса
+const ONLINE_TTL_MS = 75 * 1000;
+
+// visitorId -> время последней активности (только в памяти процесса)
+const presence = new Map();
+
+function getVisitorId(req, res) {
+  let id = req.cookies ? req.cookies[VISITOR_COOKIE] : null;
+
+  if (!id || !/^[a-f0-9]{16,64}$/i.test(id)) {
+    id = crypto.randomBytes(12).toString('hex');
+    res.cookie(VISITOR_COOKIE, id, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isSecureRequest(req),
+      maxAge: VISITOR_TTL_MS,
+      path: '/',
+    });
+  }
+
+  req.visitorId = id;
+  return id;
+}
+
+function touchPresence(visitorId) {
+  if (visitorId) presence.set(visitorId, Date.now());
+}
+
+function onlineCount() {
+  const now = Date.now();
+  let count = 0;
+
+  for (const [id, seen] of presence) {
+    if (now - seen > ONLINE_TTL_MS) presence.delete(id);
+    else count += 1;
+  }
+
+  return count;
+}
+
 // Обёртка для асинхронных обработчиков: ошибки уходят в общий error-handler Express.
 function wrap(handler) {
   return (req, res, next) => {
@@ -548,6 +592,48 @@ app.use((req, _res, next) => {
 app.use((req, _res, next) => {
   console.log(`${req.method} ${req.url}`);
   next();
+});
+
+// Учёт посещаемости и присутствия «онлайн» (только показы HTML-страниц).
+const PAGE_PATHS = new Set([
+  '/',
+  '/catalog',
+  '/categories',
+  '/how-it-works',
+  '/payments',
+  '/sell',
+  '/rules',
+  '/auth-required',
+  '/payment-return',
+]);
+
+app.use((req, _res, next) => {
+  if (req.method !== 'GET') return next();
+
+  const isPage = PAGE_PATHS.has(req.path) || req.path.endsWith('.html');
+  if (!isPage) return next();
+
+  const visitorId = getVisitorId(req, _res);
+  touchPresence(visitorId);
+  store.registerVisit(visitorId);
+
+  next();
+});
+
+app.get('/api/stats', (req, res) => {
+  const visitorId = getVisitorId(req, res);
+  touchPresence(visitorId);
+
+  const visits = store.getVisitStats();
+
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    online: onlineCount(),
+    totalViews: visits.totalViews,
+    viewsToday: visits.viewsToday,
+    viewsYesterday: visits.viewsYesterday,
+    uniqueVisitors: visits.uniqueVisitors,
+  });
 });
 
 // Закрываем служебные файлы и загруженные ресурсы от прямого доступа

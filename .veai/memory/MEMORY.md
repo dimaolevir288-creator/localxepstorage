@@ -1,0 +1,3 @@
+- [hosting-render-and-layout](hosting-render-and-layout-5ba0a1d4c395.md) — Hosting Render (dashboard.render.com); repo layout shop/, Root Directory, git push from local clone works
+- [store-postgres-gzip-snapshot](store-postgres-gzip-snapshot-239dbe3a1839.md) — shop/server/db.js: memory state persisted to Postgres as gzip-JSON snapshot (store_state) + gzip files (store_files)
+- [payments-per-seller](payments-per-seller-d5d689019f06.md) — MyPluginShop оплата: реквизиты продавца (ЮKassa/Альфа), ручной СБП-перевод с квитанцией, значок проверенного продавца

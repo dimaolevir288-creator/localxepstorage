@@ -24,6 +24,13 @@ const payments = new Map(); // id -> payment
 const withdrawals = []; // { id, user_id, amount, fee, net, card, fee_card, status, created_at }
 const manualPayments = []; // заявки на ручную оплату: скриншот + квитанция
 
+// Статистика посещаемости: просмотры страниц и уникальные посетители
+const stats = {
+  totalViews: 0,
+  viewsByDay: {}, // 'YYYY-MM-DD' -> число просмотров
+  visitorIds: new Set(), // учтённые уникальные посетители
+};
+
 let transactionId = 0;
 let withdrawalId = 0;
 let paymentIdCounter = 0;
@@ -51,6 +58,11 @@ function snapshot() {
     payments: [...payments.values()],
     withdrawals,
     manualPayments,
+    stats: {
+      totalViews: stats.totalViews,
+      viewsByDay: stats.viewsByDay,
+      visitorIds: [...stats.visitorIds],
+    },
     counters: { transactionId, withdrawalId, paymentIdCounter, manualPaymentId },
   };
 }
@@ -79,6 +91,11 @@ function restore(data) {
 
   manualPayments.length = 0;
   manualPayments.push(...(data.manualPayments || []));
+
+  const st = data.stats || {};
+  stats.totalViews = Number(st.totalViews) || 0;
+  stats.viewsByDay = st.viewsByDay || {};
+  stats.visitorIds = new Set(Array.isArray(st.visitorIds) ? st.visitorIds : []);
 
   const c = data.counters || {};
   transactionId = c.transactionId || 0;
@@ -907,9 +924,45 @@ async function listWithdrawals(userId) {
     }));
 }
 
+function dayKey(ts = Date.now()) {
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
+// Учитываем просмотр страницы (посещение). Вызывается сервером на каждый показ HTML-страницы.
+function registerVisit(visitorId) {
+  stats.totalViews += 1;
+
+  const day = dayKey();
+  stats.viewsByDay[day] = (stats.viewsByDay[day] || 0) + 1;
+
+  if (visitorId) stats.visitorIds.add(visitorId);
+
+  // Храним последние 60 дней, чтобы снимок не разрастался
+  const days = Object.keys(stats.viewsByDay).sort();
+  while (days.length > 60) {
+    delete stats.viewsByDay[days.shift()];
+  }
+
+  scheduleSave();
+}
+
+function getVisitStats() {
+  const today = dayKey();
+  const yesterday = dayKey(Date.now() - 24 * 60 * 60 * 1000);
+
+  return {
+    totalViews: stats.totalViews,
+    viewsToday: stats.viewsByDay[today] || 0,
+    viewsYesterday: stats.viewsByDay[yesterday] || 0,
+    uniqueVisitors: stats.visitorIds.size,
+  };
+}
+
 module.exports = {
   init,
   flushState,
+  registerVisit,
+  getVisitStats,
   getSetting,
   setSetting,
   ensureUser,
